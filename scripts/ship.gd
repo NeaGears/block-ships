@@ -7,9 +7,7 @@ extends RigidBody3D
 var saved_behaviors_data: Dictionary = {} # Vector3i -> Dictionary
 var behavior_registry := BlockBehaviorRegistry.new()
 
-var behaviors_by_cell: Dictionary:
-	get:
-		return behavior_registry.behaviors_by_cell
+
 
 var _prev_velocity: Vector3 = Vector3.ZERO
 var _impact_cooldown: float = 0.0
@@ -30,24 +28,26 @@ var block_hp: Dictionary = {} # Vector3i -> float
 var engine_groups_data: Dictionary = {}
 var calculated_com: Vector3 = Vector3.ZERO
 
+func get_behavior_at(cell: Vector3i) -> BlockBehaviorInstance:
+	return behavior_registry.get_behavior(cell)
 
 var has_cockpit: bool:
 	get:
-		for b_inst in behaviors_by_cell.values():
+		for b_inst in behavior_registry.get_all_behaviors():
 			if b_inst is CockpitInstance:
 				return true
 		return false
 
 var cockpit_pos: Vector3:
 	get:
-		for b_inst in behaviors_by_cell.values():
+		for b_inst in behavior_registry.get_all_behaviors():
 			if b_inst is CockpitInstance:
 				return b_inst.local_pos
 		return Vector3.ZERO
 
 var cockpit_basis: Basis:
 	get:
-		for b_inst in behaviors_by_cell.values():
+		for b_inst in behavior_registry.get_all_behaviors():
 			if b_inst is CockpitInstance:
 				return b_inst.basis
 		return Basis.IDENTITY
@@ -201,7 +201,7 @@ func _rebuild_combined_glass() -> void:
 # Включение/выключение пилотирования и камеры корабля
 func set_piloted(active: bool) -> void:
 	is_piloted = active
-	for b_inst in behaviors_by_cell.values():
+	for b_inst in behavior_registry.get_all_behaviors():
 		if b_inst is CockpitInstance:
 			b_inst.set_piloted(active)
 			break
@@ -210,27 +210,13 @@ func interact_at(world_hit_pos: Vector3, world_normal: Vector3, interactor: Node
 	var inside_world := world_hit_pos - world_normal * 0.1
 	var cell := get_cell_at_world_pos(inside_world)
 
-	if behaviors_by_cell.has(cell):
-		var b_inst: BlockBehaviorInstance = behaviors_by_cell[cell]
+	var b_inst := behavior_registry.get_behavior(cell)
+	if b_inst != null:
 		if b_inst.interact(interactor):
 			return true
 
 	return false
 	
-#func interact_near(world_hit_pos: Vector3, interactor: Node = null) -> bool:
-	#var local_hit := to_local(world_hit_pos)
-	#var closest_behavior: BlockBehaviorInstance = null
-	#var min_dist := 1.4 # Радиус захвата центра блока (чуть больше половины куба 1x1x1)
-#
-	#for b_inst: BlockBehaviorInstance in behaviors_by_cell.values():
-		#var d := local_hit.distance_to(b_inst.local_pos)
-		#if d < min_dist:
-			#min_dist = d
-			#closest_behavior = b_inst
-#
-	#if closest_behavior != null:
-		#return closest_behavior.interact(interactor)
-	#return false
 
 func _physics_process(delta: float) -> void:
 	if HelpUI.is_open or LoadingScreen.is_loading:
@@ -263,7 +249,7 @@ func _physics_process(delta: float) -> void:
 	var total_thrusters := 0
 	var active_thrusters := 0
 
-	for b_inst in behaviors_by_cell.values():
+	for b_inst in behavior_registry.get_all_behaviors():
 		if b_inst is ThrusterInstance:
 			total_thrusters += 1
 			var force_vec: Vector3 = b_inst.compute_thrust(pressed_groups)
@@ -283,27 +269,6 @@ func _physics_process(delta: float) -> void:
 	if total_local_torque != Vector3.ZERO:
 		apply_torque(global_transform.basis * total_local_torque)
 
-
-			
-			
-#func toggle_airlock_near(world_hit_pos: Vector3) -> bool:
-	#print("AIRLOCK CLICK: всего поведений на корабле = ", behaviors_by_cell.size())
-	#var local_hit := to_local(world_hit_pos)
-	#var closest_behavior: BlockBehaviorInstance = null
-	#var min_dist := 1.8
-#
-	#for b_inst: BlockBehaviorInstance in behaviors_by_cell.values():
-		#if b_inst is AirlockInstance:
-			#var d := local_hit.distance_to(b_inst.local_pos)
-			#if d < min_dist:
-				#min_dist = d
-				#closest_behavior = b_inst
-#
-	#if closest_behavior != null:
-		#return closest_behavior.interact()
-	#return false
-
-# --- ВИЗУАЛИЗАЦИЯ ЭНЕРГОСЕТИ ---
 # --- ВИЗУАЛИЗАЦИЯ ЭНЕРГОСЕТИ ---
 func _update_power_visuals() -> void:
 	if power_grid == null:
@@ -383,7 +348,7 @@ func _update_power_hud() -> void:
 	var status_text := "НОРМА" if eff_pct >= 100 else "ПЕРЕГРУЗКА (ОБЕСТОЧЕНО)!"
 
 	var total_engines := 0
-	for b_inst in behaviors_by_cell.values():
+	for b_inst in behavior_registry.get_all_behaviors():
 		if b_inst is ThrusterInstance:
 			total_engines += 1
 
@@ -471,7 +436,7 @@ func _process_drills(delta: float) -> void:
 	if power_grid != null:
 		power_grid.set_drills_active(wants_fire)
 
-	for b_inst in behaviors_by_cell.values():
+	for b_inst in behavior_registry.get_all_behaviors():
 		if b_inst is DrillInstance:
 			b_inst.tick_drill(delta, wants_fire, inv_ui)
 

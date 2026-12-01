@@ -14,8 +14,25 @@ func register(cell: Vector3i, instance: BlockBehaviorInstance) -> void:
 	behaviors_by_cell[cell] = instance
 
 
+func has_behavior(cell: Vector3i) -> bool:
+	return behaviors_by_cell.has(cell)
+
+
 func get_behavior(cell: Vector3i) -> BlockBehaviorInstance:
-	return behaviors_by_cell.get(cell) as BlockBehaviorInstance
+	var instance := behaviors_by_cell.get(cell) as BlockBehaviorInstance
+	if not is_instance_valid(instance):
+		return null
+	return instance
+
+
+func get_all_behaviors() -> Array[BlockBehaviorInstance]:
+	var result: Array[BlockBehaviorInstance] = []
+
+	for instance in behaviors_by_cell.values():
+		if is_instance_valid(instance):
+			result.append(instance)
+
+	return result
 
 
 

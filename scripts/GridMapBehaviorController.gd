@@ -2,17 +2,16 @@ class_name GridMapBehaviorController
 extends GridMap
 
 var behavior_registry := BlockBehaviorRegistry.new()
-var behaviors_by_cell: Dictionary:
-	get:
-		return behavior_registry.behaviors_by_cell
-
+func get_behavior_at(cell: Vector3i) -> BlockBehaviorInstance:
+	return behavior_registry.get_behavior(cell)
+	
 ## Универсальный метод взаимодействия по лучу (точно как в Ship.gd)
 func interact_at(world_hit_pos: Vector3, world_normal: Vector3, interactor: Node = null) -> bool:
 	var inside_world := world_hit_pos - world_normal * 0.1
 	var cell := local_to_map(to_local(inside_world))
 
-	if behaviors_by_cell.has(cell):
-		var b_inst: BlockBehaviorInstance = behaviors_by_cell[cell]
+	var b_inst := behavior_registry.get_behavior(cell)
+	if b_inst != null:
 		return b_inst.interact(interactor)
 
 	return false
@@ -24,7 +23,7 @@ func _ready() -> void:
 		sync_cell_behavior(cell)
 
 func sync_cell_behavior(cell: Vector3i, is_destroyed: bool = false, saved_state: Dictionary = {}) -> void:
-	if behaviors_by_cell.has(cell):
+	if behavior_registry.has_behavior(cell):
 		behavior_registry.remove(cell, is_destroyed)
 
 	var mesh_idx := get_cell_item(cell)

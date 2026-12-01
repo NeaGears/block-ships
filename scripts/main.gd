@@ -410,13 +410,11 @@ func _launch_ship() -> void:
 			
 	ship.engine_groups_data = ship_engine_data
 	var ship_behavior_data: Dictionary = {}
-	var grid_behaviors = target_grid.get("behaviors_by_cell")
-	if grid_behaviors is Dictionary:
+	if target_grid.has_method("get_behavior_at"):
 		for cell in ship_cells:
-			if grid_behaviors.has(cell):
-				var b_inst = grid_behaviors[cell]
-				if is_instance_valid(b_inst) and b_inst.has_method("serialize_state"):
-					ship_behavior_data[cell] = b_inst.serialize_state()
+			var b_inst = target_grid.get_behavior_at(cell)
+			if b_inst != null and b_inst.has_method("serialize_state"):
+				ship_behavior_data[cell] = b_inst.serialize_state()
 
 	ship.engine_groups_data = ship_engine_data
 	ship.saved_behaviors_data = ship_behavior_data
@@ -602,10 +600,9 @@ func _disassemble_ship() -> void:
 		var orientation_idx: int = grid_map.get_orthogonal_index_from_basis(new_block_basis)
 		
 		var b_state: Dictionary = {}
-		if target_ship.behaviors_by_cell.has(data["cell"]):
-			var b_inst = target_ship.behaviors_by_cell[data["cell"]]
-			if is_instance_valid(b_inst) and b_inst.has_method("serialize_state"):
-				b_state = b_inst.serialize_state()
+		var b_inst = target_ship.get_behavior_at(data["cell"])
+		if b_inst != null and b_inst.has_method("serialize_state"):
+			b_state = b_inst.serialize_state()
 
 		planned_blocks.append({
 			"cell": target_cell,
