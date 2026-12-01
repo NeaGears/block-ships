@@ -38,6 +38,8 @@ var mode_label: Label
 var status_label: Label
 var status_timer: float = 0.0
 var _ghost_overlay_mat: StandardMaterial3D
+var _debug_teleport_layer: CanvasLayer
+var _debug_teleport_input: LineEdit
 var _last_ghost_block_id: int = -999
 
 
@@ -142,6 +144,102 @@ func _attach_ghost_wireframe(parent_ghost: MeshInstance3D, cell_size: Vector3) -
 	wf.mesh = im
 	parent_ghost.add_child(wf)
 	
+func _create_debug_teleport_ui() -> void:
+	if _debug_teleport_layer != null:
+		return
+
+	_debug_teleport_layer = CanvasLayer.new()
+	_debug_teleport_layer.layer = 100
+	add_child(_debug_teleport_layer)
+
+	var panel := PanelContainer.new()
+	panel.set_anchors_preset(Control.PRESET_CENTER)
+	panel.position = Vector2(-220.0, -65.0)
+	panel.size = Vector2(440.0, 130.0)
+	_debug_teleport_layer.add_child(panel)
+
+	var layout := VBoxContainer.new()
+	panel.add_child(layout)
+
+	var title := Label.new()
+	title.text = "DEBUG TELEPORT — мировые координаты"
+	layout.add_child(title)
+
+	_debug_teleport_input = LineEdit.new()
+	_debug_teleport_input.placeholder_text = "Например: 1200, 0, -850"
+	_debug_teleport_input.text_submitted.connect(_on_debug_teleport_submitted)
+	layout.add_child(_debug_teleport_input)
+
+	var hint := Label.new()
+	hint.text = "Введи X, Y, Z через запятую или пробел. Enter — перейти, Esc — закрыть."
+	layout.add_child(hint)
+
+	_debug_teleport_layer.visible = false
+
+
+func _toggle_debug_teleport() -> void:
+	if _debug_teleport_layer == null:
+		_create_debug_teleport_ui()
+
+	_debug_teleport_layer.visible = not _debug_teleport_layer.visible
+	var asteroid_field := get_tree().get_first_node_in_group("asteroid_field")
+	if asteroid_field != null and asteroid_field.has_method("print_loaded_asteroid_coordinates"):
+		asteroid_field.print_loaded_asteroid_coordinates()
+	if _debug_teleport_layer.visible:
+		_debug_teleport_input.clear()
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		_debug_teleport_input.grab_focus()
+	else:
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+func _on_debug_teleport_submitted(value: String) -> void:
+	var parts := value.replace(",", " ").split(" ", false)
+	if parts.size() != 3:
+		push_warning("Для телепорта введи ровно три координаты: X, Y, Z.")
+		return
+
+	for part in parts:
+		if not part.is_valid_float():
+			push_warning("Некорректная координата: " + part)
+			return
+
+	var destination := Vector3(
+		parts[0].to_float(),
+		parts[1].to_float(),
+		parts[2].to_float()
+	)
+
+	var target: Node3D
+	if is_instance_valid(piloted_ship):
+		target = piloted_ship as Node3D
+	else:
+		target = player
+
+	if target == null or not is_instance_valid(target):
+		push_warning("Не найден объект для телепортации.")
+		return
+
+	if target is CharacterBody3D:
+		(target as CharacterBody3D).velocity = Vector3.ZERO
+	elif target is RigidBody3D:
+		var body := target as RigidBody3D
+		body.linear_velocity = Vector3.ZERO
+		body.angular_velocity = Vector3.ZERO
+		body.sleeping = false
+
+	target.global_position = destination
+
+	var asteroid_field := get_tree().get_first_node_in_group("asteroid_field")
+	if asteroid_field != null and asteroid_field.has_method("refresh_sectors"):
+		asteroid_field.refresh_sectors()
+
+	print("[DEBUG TELEPORT] Перемещение в координаты: ", destination)
+
+	_debug_teleport_layer.visible = false
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
 func _ready() -> void:
 	
 	if not Items_db.initialize(grid_map.mesh_library):
@@ -200,6 +298,17 @@ func _ready() -> void:
 	config_panel.visible = false
 
 func _input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F6:
+		_toggle_debug_teleport()
+		get_viewport().set_input_as_handled()
+		return
+
+	if _debug_teleport_layer != null and _debug_teleport_layer.visible:
+		if event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
+			_debug_teleport_layer.visible = false
+			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+			get_viewport().set_input_as_handled()
+		return
 	
 	if ExtractorUI.is_open:
 		return

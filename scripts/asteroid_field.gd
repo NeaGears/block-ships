@@ -2,7 +2,7 @@ extends Node3D
 
 signal pool_progress(ready_count: int, total_count: int)
 signal pool_completed
-
+var template_generator := AsteroidTemplateGenerator.new()
 @export_group("Пул шаблонов (оптимизация)")
 @export var template_pool_size: int = 16
 
@@ -44,6 +44,7 @@ var _check_timer: float = 0.0
 var _is_shutting_down: bool = false
 
 func _ready() -> void:
+	add_to_group("asteroid_field")
 	await Items_db.wait_until_initialized()
 
 	if _init_generator_data():
@@ -117,6 +118,7 @@ func _init_generator_data() -> bool:
 	_shape_noise.seed = world_seed
 	_shape_noise.frequency = 0.25
 	VoxelMeshBuilder.precache_materials(_mesh_lib)
+	template_generator.setup(_base_block_idx, _valid_ores, _cell_size)
 	return true
 
 func _request_next_template() -> void:
@@ -141,7 +143,7 @@ func _request_next_template() -> void:
 	WorkerThreadPool.add_task(func() -> void:
 		if _is_shutting_down:
 			return
-		var data := _generate_raw_asteroid_data(radius, virtual_dist, is_hive, seed_val)
+		var data: Dictionary = template_generator.generate_raw_asteroid_data(radius, virtual_dist, is_hive, seed_val)
 		if not _is_shutting_down:
 			call_deferred("_on_template_baked", data)
 	)
@@ -173,12 +175,14 @@ func _on_template_baked(data: Dictionary) -> void:
 			"cavity": data["cavity"],
 			"mesh": mesh,
 			"shape": shape,
+			"shape_type": data["shape_type"],
 			"mass": maxf(total_mass, 10.0),
 			"com": weighted_sum / maxf(total_mass, 1.0),
 			"radius": data["radius"],
 			"is_hive": data["is_hive"],
 			"tier": data["tier"]
 		})
+		print("[POOL SHAPE] ", _template_pool[-1]["shape_type"])
 
 	pool_progress.emit(_template_pool.size(), template_pool_size)
 	print("[DEBUG] Baked: ", _template_pool.size(), "/", template_pool_size, " | _next_idx=", _next_template_idx, " | started=", _world_started)
@@ -199,6 +203,13 @@ func _get_observer_pos() -> Vector3:
 		return player.global_position
 
 	return Vector3.ZERO
+
+func refresh_sectors() -> void:
+	if not _world_started:
+		return
+	_sector_queue.clear()
+	_current_center_sector = Vector3i(999999, 999999, 999999)
+	_update_sectors(true)
 
 func _update_sectors(force: bool) -> void:
 	var obs_pos := _get_observer_pos()
@@ -304,25 +315,48 @@ func _spawn_from_pool(sec: Vector3i, pos: Vector3, desired_tier: int, allow_hive
 			candidates.append(tpl)
 
 	if candidates.is_empty():
-		candidates = _template_pool
+		for tpl in _template_pool:
+			if allow_hive or not tpl["is_hive"]:
+				candidates.append(tpl)
+
+	# Не даём классическим астероидам вытеснять остальные формы
+	var shape_candidates: Array[Dictionary] = []
+	for tpl in candidates:
+		if tpl["shape_type"] != AsteroidTemplateGenerator.AsteroidShape.CLASSIC:
+			shape_candidates.append(tpl)
+
+	if not shape_candidates.is_empty():
+		candidates = shape_candidates
 
 	var chosen: Dictionary = candidates[rng.randi_range(0, candidates.size() - 1)]
+	var shape_counts := [0, 0, 0, 0]
+	for tpl in candidates:
+		var shape_type: int = tpl["shape_type"]
+		shape_counts[shape_type] += 1
 
+	print(
+		"[CANDIDATES] count=", candidates.size(),
+		" shapes=", shape_counts,
+		" chosen=", chosen["shape_type"]
+	)
 	var ast_body := VoxelAsteroid.new()
 	ast_body.name = "Ast_%s_%d_%d" % ["Hive" if chosen["is_hive"] else "Rock", int(pos.x), int(pos.z)]
 	ast_body.position = pos
 	ast_body.rotation = Vector3(rng.randf_range(0, TAU), rng.randf_range(0, TAU), rng.randf_range(0, TAU))
 	add_child(ast_body)
-
+	ast_body.set_meta("asteroid_shape", chosen["shape_type"])
 	ast_body.setup_from_template(chosen["cells"], chosen["mesh"], chosen["shape"], _mesh_lib, _cell_size, chosen["mass"], chosen["com"])
 
+	print("ASTEROID GENERATED: ", chosen["shape_type"])
+		
 	if _loaded_sectors.has(sec):
 		_loaded_sectors[sec].append(ast_body)
 
 	if chosen["is_hive"] and not chosen["cavity"].is_empty():
 		var cavity_copy: Array[Vector3i] = chosen["cavity"].duplicate()
 		_spawn_dormant_ambush(ast_body, cavity_copy, rng, depth_factor)
-
+	
+	
 	return ast_body
 
 func _spawn_dormant_ambush(ast_body: VoxelAsteroid, cavity_cells: Array[Vector3i], rng: RandomNumberGenerator, depth_factor: float) -> void:
@@ -349,99 +383,41 @@ func _get_db_index(var_name: String) -> int:
 		return val
 	return -1
 
-func _generate_raw_asteroid_data(radius: int, virtual_dist: float, is_hive: bool, seed_val: int) -> Dictionary:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = seed_val
 
-	var lobe_count := rng.randi_range(2, 3)
-	var lobes: Array[Dictionary] = []
-	var max_extent := float(radius)
+func print_loaded_asteroid_coordinates() -> void:
+	print("========== LOADED ASTEROIDS ==========")
+	var total := 0
 
-	for l in range(lobe_count):
-		var l_radius := float(radius) * (1.0 if l == 0 else rng.randf_range(0.65, 0.9))
-		var l_offset := Vector3.ZERO if l == 0 else Vector3(
-			rng.randf_range(-0.42, 0.42),
-			rng.randf_range(-0.42, 0.42),
-			rng.randf_range(-0.42, 0.42)
-		) * float(radius)
-		var l_stretch := Vector3(rng.randf_range(0.8, 1.35), rng.randf_range(0.8, 1.35), rng.randf_range(0.8, 1.35))
-		lobes.append({"offset": l_offset, "radius": l_radius, "stretch": l_stretch})
-		max_extent = maxf(max_extent, l_offset.length() + l_radius * 1.35)
+	for sector_key in _loaded_sectors.keys():
+		var nodes: Array = _loaded_sectors[sector_key]
+		for asteroid in nodes:
+			if not is_instance_valid(asteroid) or not asteroid is Node3D:
+				continue
 
-	var craters: Array[Dictionary] = []
-	var crater_count := rng.randi_range(1, 3) if radius >= 8 else 1
-	for c in range(crater_count):
-		var dir := Vector3(rng.randf_range(-1, 1), rng.randf_range(-1, 1), rng.randf_range(-1, 1)).normalized()
-		craters.append({
-			"center": dir * float(radius) * rng.randf_range(0.95, 1.15),
-			"radius": float(radius) * rng.randf_range(0.24, 0.38)
-		})
+			var asteroid_node := asteroid as Node3D
+			var shape_name := "Неизвестная форма"
+			match asteroid_node.get_meta("asteroid_shape", -1):
+				0:
+					shape_name = "Классический"
+				1:
+					shape_name = "Тор"
+				2:
+					shape_name = "Тоннельный"
+				3:
+					shape_name = "Вытянутый"
 
-	var macro_noise := FastNoiseLite.new()
-	macro_noise.seed = seed_val
-	macro_noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
-	macro_noise.fractal_type = FastNoiseLite.FRACTAL_FBM
-	macro_noise.fractal_octaves = 2
-	macro_noise.frequency = 0.045
+			print(
+				"%s | Тип: %s | X: %.1f Y: %.1f Z: %.1f | sector: %s"
+				% [
+					asteroid_node.name,
+					shape_name,
+					asteroid_node.global_position.x,
+					asteroid_node.global_position.y,
+					asteroid_node.global_position.z,
+					sector_key
+				]
+			)
+			total += 1
 
-	var shape_noise := FastNoiseLite.new()
-	shape_noise.seed = seed_val + 99
-	shape_noise.frequency = 0.25
-
-	var cells: Dictionary = {}
-	var cavity: Array[Vector3i] = []
-	var scan_r := ceili(max_extent * 1.15) + 1
-	var noise_shift := float(seed_val % 10000)
-
-	for x in range(-scan_r, scan_r + 1):
-		if _is_shutting_down:
-			break
-		for y in range(-scan_r, scan_r + 1):
-			for z in range(-scan_r, scan_r + 1):
-				var p := Vector3(x, y, z)
-				var min_norm_dist := 999.0
-				for lobe in lobes:
-					var rel: Vector3 = p - lobe["offset"]
-					var st: Vector3 = lobe["stretch"]
-					var scaled := Vector3(rel.x / st.x, rel.y / st.y, rel.z / st.z)
-					var nd: float = scaled.length() / float(lobe["radius"])
-					if nd < min_norm_dist:
-						min_norm_dist = nd
-
-				var smooth_hills := macro_noise.get_noise_3d(x, y, z) * 0.22
-				var fine_detail := shape_noise.get_noise_3d(x, y, z) * 0.06
-				var surface_val := min_norm_dist + smooth_hills + fine_detail
-
-				if surface_val <= 1.0:
-					var in_crater := false
-					for cr in craters:
-						if p.distance_to(cr["center"]) < cr["radius"]:
-							in_crater = true
-							break
-					if in_crater:
-						continue
-
-					if is_hive and surface_val < 0.42:
-						cavity.append(Vector3i(x, y, z))
-						continue
-
-					var block_to_place := _base_block_idx
-					for ore_entry in _valid_ores:
-						var ore: OreData = ore_entry["cfg"]
-						if virtual_dist < ore.min_distance:
-							continue
-						var ore_val: float = ore_entry["noise"].get_noise_3d(float(x) + noise_shift, float(y), float(z))
-						var depth_bonus: float = (1.0 - clampf(surface_val, 0.0, 1.0)) * ore.depth_bonus_weight * 0.35
-						var span := maxf(ore.optimal_distance - ore.min_distance, 1.0)
-						var progress := clampf((virtual_dist - ore.min_distance) / span, 0.0, 1.0)
-						var current_mult := lerpf(1.0, ore.distance_density_mult, progress)
-						var ore_chance := clampf(ore.density * current_mult, 0.02, 0.22)
-						if ore_val + depth_bonus > (0.70 - ore_chance):
-							block_to_place = ore_entry["index"]
-							break
-
-					cells[Vector3i(x, y, z)] = block_to_place
-
-	var raw_buffers := VoxelMeshBuilder.build_raw_buffers(cells, _cell_size)
-	var tier := 0 if virtual_dist < 300.0 else (1 if virtual_dist < 900.0 else 2)
-	return {"cells": cells, "cavity": cavity, "raw_buffers": raw_buffers, "radius": radius, "is_hive": is_hive, "tier": tier}
+	print("Всего загружено астероидов: ", total)
+	print("======================================")
