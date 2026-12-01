@@ -2,6 +2,7 @@ class_name GridMapBehaviorController
 extends GridMap
 
 var behavior_registry := BlockBehaviorRegistry.new()
+var behavior_factory := BlockBehaviorFactory.new()
 func get_behavior_at(cell: Vector3i) -> BlockBehaviorInstance:
 	return behavior_registry.get_behavior(cell)
 	
@@ -32,12 +33,21 @@ func sync_cell_behavior(cell: Vector3i, is_destroyed: bool = false, saved_state:
 
 	var def := Items_db.get_def_by_index(mesh_idx)
 	if def != null and def.behavior != null:
-		var b_inst := def.behavior.create_instance()
+		var local_pos := map_to_local(cell)
+		var basis := get_cell_item_basis(cell)
+
+		var b_inst := behavior_factory.create(
+			def.behavior,
+			self,
+			self,
+			cell,
+			local_pos,
+			basis,
+			null,
+			null,
+			{},
+			saved_state
+		)
+
 		if b_inst != null:
-			add_child(b_inst)
-			var local_pos := map_to_local(cell)
-			var basis := get_cell_item_basis(cell)
-			b_inst.setup(self, cell, local_pos, basis, null, null, {})
-			if not saved_state.is_empty() and b_inst.has_method("deserialize_state"):
-				b_inst.deserialize_state(saved_state)
 			behavior_registry.register(cell, b_inst)

@@ -6,6 +6,7 @@ extends RigidBody3D
 @export var asteroid_damage_mult: float = 8.0   # Насколько сильно удар крошит астероид
 var saved_behaviors_data: Dictionary = {} # Vector3i -> Dictionary
 var behavior_registry := BlockBehaviorRegistry.new()
+var behavior_factory := BlockBehaviorFactory.new()
 
 
 
@@ -142,12 +143,21 @@ func setup(ship_grid: GridMap, cells: Array) -> void:
 		# Универсальная инициализация поведения блока (кокпит, двигатель, шлюз, бур, экстрактор)
 		var def := Items_db.get_def_by_index(mesh_idx)
 		if def != null and def.behavior != null:
-			var b_inst := def.behavior.create_instance()
+			var saved_state: Dictionary = saved_behaviors_data.get(cell, {})
+			var b_inst := behavior_factory.create(
+				def.behavior,
+				self,
+				self,
+				cell,
+				local_pos,
+				basis,
+				mesh_inst,
+				col_inst,
+				{"groups": assigned_groups},
+				saved_state
+			)
+
 			if b_inst != null:
-				add_child(b_inst)
-				b_inst.setup(self, cell, local_pos, basis, mesh_inst, col_inst, {"groups": assigned_groups})
-				if saved_behaviors_data.has(cell) and b_inst.has_method("deserialize_state"):
-					b_inst.deserialize_state(saved_behaviors_data[cell])
 				behavior_registry.register(cell, b_inst)
 
 	# Строим объединённое панорамное окно с общей рамкой по внешнему контуру
@@ -243,7 +253,8 @@ func _physics_process(delta: float) -> void:
 		if Input.is_action_pressed("move_down"):    pressed_groups.append(5)
 		if Input.is_action_pressed("rotate_left"):  pressed_groups.append(6)
 		if Input.is_action_pressed("rotate_right"): pressed_groups.append(7)
-
+	if is_piloted and (Input.is_action_pressed("rotate_left") or Input.is_action_pressed("rotate_right")):
+		print("ROTATION INPUT: ", pressed_groups)
 	var total_local_force := Vector3.ZERO
 	var total_local_torque := Vector3.ZERO
 	var total_thrusters := 0
