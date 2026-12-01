@@ -316,7 +316,7 @@ func _update_affected_chunks(cell: Vector3i, c_coord: Vector3i) -> void:
 		_rebuild_single_chunk(c_coord + Vector3i.BACK)
 
 func _check_split_after_removal(removed_cell: Vector3i) -> void:
-	print("[SPLIT DEBUG] Удалён блок: ", removed_cell, " | Всего клеток: ", cells.size())
+	#print("[SPLIT DEBUG] Удалён блок: ", removed_cell, " | Всего клеток: ", cells.size())
 	if cells.size() < 2:
 		return
 

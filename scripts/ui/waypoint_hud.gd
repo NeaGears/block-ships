@@ -12,7 +12,7 @@ func _ready() -> void:
 	var inv := get_tree().get_first_node_in_group("inventory_ui")
 	if inv is CanvasLayer:
 		inv.layer = 20
-	print("WaypointHUD layer: ", layer, " | Inventory layer: ", inv.layer if inv else "null")
+	#print("WaypointHUD layer: ", layer, " | Inventory layer: ", inv.layer if inv else "null")
 
 
 func _process(_delta: float) -> void:

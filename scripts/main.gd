@@ -250,7 +250,7 @@ func _process(_delta: float) -> void:
 		var phys_3d := Performance.get_monitor(Performance.PHYSICS_3D_ACTIVE_OBJECTS)
 		var draw_calls := Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)
 		var vram_mb := Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / (1024.0 * 1024.0)
-		print("ФРИЗ %.0f мс | Узлов: %d | Физ.тел: %d | DrawCalls: %d | VRAM: %.1f МБ" % [_delta * 1000.0, nodes, phys_3d, draw_calls, vram_mb])
+		#print("ФРИЗ %.0f мс | Узлов: %d | Физ.тел: %d | DrawCalls: %d | VRAM: %.1f МБ" % [_delta * 1000.0, nodes, phys_3d, draw_calls, vram_mb])
 	
 	if piloted_ship != null or is_config_mode or is_idle_mode or is_tool_mode or (inventory_ui != null and inventory_ui.is_bag_open):
 		ghost_block.visible = false
@@ -362,13 +362,14 @@ func _try_select_engine() -> void:
 			config_panel.visible = true
 			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 		else:
-			print("Это не двигатель.")
+			#print("Это не двигатель.")
+			pass
 
 func _on_group_selected(group_idx: int) -> void:
 	if has_selected_engine and is_instance_valid(selected_engine_grid):
 		var groups := _get_grid_engine_groups(selected_engine_grid)
 		groups[selected_engine_pos] = group_idx
-		print("Двигатель ", selected_engine_pos, " назначен на группу ", group_idx)
+		#print("Двигатель ", selected_engine_pos, " назначен на группу ", group_idx)
 		config_panel.visible = false
 		has_selected_engine = false
 		selected_engine_grid = null
@@ -826,33 +827,35 @@ func _on_hotbar_slot_changed(active_id: int) -> void:
 		_update_ghost_block_visual(inventory_ui.get_active_block_id())
 	_update_mode_hud()
 	
-func _on_block_mined_by_tool(target_grid, cell: Vector3i, item_idx: int) -> void:
-	target_grid.set_cell_item(cell, GridMap.INVALID_CELL_ITEM)
-	if target_grid.has_method("sync_cell_behavior"):
-		target_grid.sync_cell_behavior(cell, true)
-	EMSound.play_block_place()
-	if inventory_ui != null:
-		inventory_ui.add_item(item_idx, 1)
+func _on_block_mined_by_tool(target_grid: Node, cell: Vector3i, item_idx: int) -> void:
+	var noise_credits := 6.0 if item_idx in [Items_db.IRON, Items_db.COOPER] else 2.0
+	var mined := false
 
-	var ast_body := target_grid.get_parent() as Node3D
-	if ast_body != null and ast_body.is_in_group("asteroids"):
-		var col := ast_body.get_node_or_null("Col_%d_%d_%d" % [cell.x, cell.y, cell.z])
-		if col != null:
-			col.queue_free()
-		ast_body.mass = maxf(ast_body.mass - 15.0, 10.0)
+	if target_grid is GridMap:
+		mined = MiningService.mine_grid_cell(
+			target_grid,
+			cell,
+			item_idx,
+			inventory_ui,
+			space_director,
+			grid_map,
+			noise_credits
+		)
 
-	var groups := _get_grid_engine_groups(target_grid)
-	groups.erase(cell)
+	elif target_grid is VoxelAsteroid:
+		if target_grid.get_cell_item(cell) == item_idx:
+			target_grid.set_cell_item(cell, GridMap.INVALID_CELL_ITEM)
 
-	if target_grid != grid_map and target_grid.get_used_cells().is_empty():
-		if ast_body != null and ast_body.is_in_group("asteroids"):
-			ast_body.queue_free()
-		else:
-			target_grid.queue_free()
-	
-	if space_director != null:
-		var noise_credits := 6.0 if item_idx in [Items_db.IRON, Items_db.COOPER] else 2.0
-		space_director.add_threat_credits(noise_credits)
+			if inventory_ui != null:
+				inventory_ui.add_item(item_idx, 1)
+
+			if space_director != null:
+				space_director.add_threat_credits(noise_credits)
+
+			mined = true
+
+	if mined:
+		EMSound.play_block_place()
 
 
 		

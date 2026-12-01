@@ -94,9 +94,9 @@ func _physics_process(delta: float) -> void:
 	
 	# 1. Крен (вращение вокруг оси взгляда) на клавиши Q и E
 	var roll_input := 0.0
-	if Input.is_action_pressed("rotate_left"):  # Q
+	if Input.is_action_pressed("rotate_right"):  # Q
 		roll_input += 1.0
-	if Input.is_action_pressed("rotate_right"): # E
+	if Input.is_action_pressed("rotate_left"): # E
 		roll_input -= 1.0
 		
 	if roll_input != 0.0:

@@ -184,7 +184,7 @@ func setup(ship_grid: GridMap, cells: Array) -> void:
 	_update_power_visuals()
 	_ensure_power_hud()
 
-	print("=== СБОРКА ЗАВЕРШЕНА | Кабина: ", has_cockpit, " | Генераторов: ", power_grid.active_generators.size(), " | Запитано двигателей: ", power_grid.powered_engines.size(), " ===")
+	#print("=== СБОРКА ЗАВЕРШЕНА | Кабина: ", has_cockpit, " | Генераторов: ", power_grid.active_generators.size(), " | Запитано двигателей: ", power_grid.powered_engines.size(), " ===")
 
 func _rebuild_combined_glass() -> void:
 	if is_instance_valid(_combined_glass_mesh):
@@ -253,8 +253,7 @@ func _physics_process(delta: float) -> void:
 		if Input.is_action_pressed("move_down"):    pressed_groups.append(5)
 		if Input.is_action_pressed("rotate_left"):  pressed_groups.append(6)
 		if Input.is_action_pressed("rotate_right"): pressed_groups.append(7)
-	if is_piloted and (Input.is_action_pressed("rotate_left") or Input.is_action_pressed("rotate_right")):
-		print("ROTATION INPUT: ", pressed_groups)
+
 	var total_local_force := Vector3.ZERO
 	var total_local_torque := Vector3.ZERO
 	var total_thrusters := 0
@@ -483,7 +482,7 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 		# Находим ближайший к точке удара блок корабля (чуть сдвигаемся внутрь корпуса по нормали)
 		var hit_cell := get_cell_at_world_pos(world_contact - contact_normal * 0.2)
 		if has_cell(hit_cell):
-			print("УДАР ПО КОРАБЛЮ! Скорость: %.1f | Урон: %.1f | Блок: %s" % [impact_speed, ship_dmg, hit_cell])
+			#print("УДАР ПО КОРАБЛЮ! Скорость: %.1f | Урон: %.1f | Блок: %s" % [impact_speed, ship_dmg, hit_cell])
 			damage_cell(hit_cell, ship_dmg)
 
 		# Ответный урон астероиду

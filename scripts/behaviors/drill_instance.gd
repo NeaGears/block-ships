@@ -34,6 +34,7 @@ func _create_beam() -> void:
 	add_child(beam)
 
 func tick_drill(delta: float, wants_fire: bool, inv_ui: Node) -> void:
+	#print("DRILL TICK")
 	if beam == null:
 		return
 
@@ -62,9 +63,11 @@ func tick_drill(delta: float, wants_fire: bool, inv_ui: Node) -> void:
 	query.collision_mask = 1 | 2 | 128
 
 	var hit := space_state.intersect_ray(query)
+	#print("RAY RESULT: ", hit)
 	if not hit.is_empty():
 		end_pos = hit["position"]
 		var collider = hit["collider"]
+		#print("RAY COLLIDER: ", collider, " GROUP: ", collider.is_in_group("asteroids"))
 
 		if collider is SpaceParasite and collider.has_method("take_damage"):
 			collider.take_damage(parasite_dps * efficiency * delta)
@@ -72,6 +75,7 @@ func tick_drill(delta: float, wants_fire: bool, inv_ui: Node) -> void:
 			dig_timer += delta * efficiency
 			if dig_timer >= drill_interval:
 				dig_timer = 0.0
+				#print("RAY HIT: ", collider, " GROUP ASTEROIDS: ", collider.is_in_group("asteroids"))
 				_mine_asteroid_voxel(collider, hit["position"], hit["normal"], inv_ui)
 
 	var dist: float = start_pos.distance_to(end_pos)
@@ -85,43 +89,48 @@ func tick_drill(delta: float, wants_fire: bool, inv_ui: Node) -> void:
 		beam.visible = false
 
 func _mine_asteroid_voxel(target: Node, hit_pos: Vector3, hit_normal: Vector3, inv_ui: Node) -> void:
+	#print("MINE FUNCTION CALLED")
+	#print("TARGET: ", target, " TYPE: ", target.get_class())
 	var ast_grid = target if (target is GridMap or target is VoxelAsteroid) else target.get_node_or_null("GridMap")
-	var ast_body: RigidBody3D = target as RigidBody3D if target is RigidBody3D else target.get_parent() as RigidBody3D
+	#print("AST GRID: ", ast_grid)
 	if ast_grid == null:
 		return
 
 	var inside_world: Vector3 = hit_pos - hit_normal * 0.1
 	var target_cell: Vector3i = ast_grid.local_to_map(ast_grid.to_local(inside_world))
 	var item_id: int = ast_grid.get_cell_item(target_cell)
+	
+	#print("TARGET CELL: ", target_cell)
+	#print("ITEM ID: ", item_id)
+	#print("CELL EXISTS: ", ast_grid.cells.has(target_cell) if ast_grid is VoxelAsteroid else "NOT VOXEL")
 
 	if item_id == GridMap.INVALID_CELL_ITEM:
+		#print("EMPTY CELL — ABORT")
 		return
-
-	# Удаляем воксель (VoxelAsteroid сам обновит меш, коллайдеры, массу и удалится если пуст)
-	ast_grid.set_cell_item(target_cell, GridMap.INVALID_CELL_ITEM)
-
-	if ast_grid is GridMap:
-		if ast_body != null:
-			var col := ast_body.get_node_or_null("Col_%d_%d_%d" % [target_cell.x, target_cell.y, target_cell.z])
-			if col != null:
-				col.queue_free()
-			ast_body.mass = maxf(ast_body.mass - 15.0, 10.0)
-		if ast_grid.get_used_cells().is_empty():
-			if ast_body != null and ast_body.is_in_group("asteroids"):
-				ast_body.queue_free()
-			else:
-				ast_grid.queue_free()
-
-	if inv_ui != null and inv_ui.has_method("add_item"):
-		inv_ui.add_item(item_id, 1)
-
+	
 	var director = get_tree().get_first_node_in_group("space_director")
 	if director == null and structure.get_parent() != null:
 		director = structure.get_parent().get_node_or_null("SpaceDirector")
 
-	if director != null and director.has_method("add_threat_credits"):
-		var noise_credits: float = 10.0 if item_id in [Items_db.IRON, Items_db.COOPER] else 4.0
-		director.add_threat_credits(noise_credits)
+	var noise_credits: float = 10.0 if item_id in [Items_db.IRON, Items_db.COOPER] else 4.0
+
+	if ast_grid is GridMap:
+		MiningService.mine_grid_cell(
+			ast_grid,
+			target_cell,
+			item_id,
+			inv_ui,
+			director,
+			null,
+			noise_credits
+		)
+	elif ast_grid is VoxelAsteroid:
+		ast_grid.set_cell_item(target_cell, GridMap.INVALID_CELL_ITEM)
+		if inv_ui != null and inv_ui.has_method("add_item"):
+			inv_ui.add_item(item_id, 1)
+
+		if director != null and director.has_method("add_threat_credits"):
+			director.add_threat_credits(noise_credits)
 
 func on_destroyed() -> void:
 	if beam != null and is_instance_valid(beam):

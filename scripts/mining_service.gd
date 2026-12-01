@@ -1,11 +1,53 @@
-extends Node
+class_name MiningService
+extends RefCounted
 
 
-# Called when the node enters the scene tree for the first time.
-func _ready() -> void:
-	pass # Replace with function body.
+static func mine_grid_cell(
+	target_grid: Node,
+	cell: Vector3i,
+	item_id: int,
+	inventory: Node,
+	space_director: Node,
+	primary_grid: GridMap,
+	noise_credits: float
+) -> bool:
+	
+	var grid := target_grid as GridMap
+	if grid == null:
+		return false
+	
+	if not is_instance_valid(target_grid):
+		return false
 
+	if target_grid.get_cell_item(cell) != item_id:
+		return false
 
-# Called every frame. 'delta' is the elapsed time since the previous frame.
-func _process(delta: float) -> void:
-	pass
+	target_grid.set_cell_item(cell, GridMap.INVALID_CELL_ITEM)
+
+	if target_grid.has_method("sync_cell_behavior"):
+		target_grid.sync_cell_behavior(cell, true)
+
+	if inventory != null and inventory.has_method("add_item"):
+		inventory.add_item(item_id, 1)
+
+	var ast_body := target_grid.get_parent() as Node3D
+	if ast_body != null and ast_body.is_in_group("asteroids"):
+		var col := ast_body.get_node_or_null("Col_%d_%d_%d" % [cell.x, cell.y, cell.z])
+		if col != null:
+			col.queue_free()
+		ast_body.mass = maxf(ast_body.mass - 15.0, 10.0)
+
+	if target_grid.has_meta("engine_groups"):
+		var groups: Dictionary = target_grid.get_meta("engine_groups")
+		groups.erase(cell)
+
+	if target_grid != primary_grid and target_grid.get_used_cells().is_empty():
+		if ast_body != null and ast_body.is_in_group("asteroids"):
+			ast_body.queue_free()
+		else:
+			target_grid.queue_free()
+
+	if space_director != null and space_director.has_method("add_threat_credits"):
+		space_director.add_threat_credits(noise_credits)
+
+	return true
