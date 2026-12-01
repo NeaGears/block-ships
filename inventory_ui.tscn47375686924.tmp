@@ -1,6 +1,0 @@
-[gd_scene format=3 uid="uid://d1bme7k3webbf"]
-
-[ext_resource type="Script" uid="uid://04ukg1a1q8ji" path="res://inventory_ui.gd" id="1_5v8q7"]
-
-[node name="InventoryUI" type="CanvasLayer" unique_id=939052418]
-script = ExtResource("1_5v8q7")
