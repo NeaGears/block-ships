@@ -118,7 +118,8 @@ func _attach_ghost_wireframe(parent_ghost: MeshInstance3D, cell_size: Vector3) -
 	
 func _ready() -> void:
 	
-
+	if not Items_db.initialize(grid_map.mesh_library):
+		return
 	add_child(LoadingScreen.new())
 	add_child(HelpUI.new())
 	if multitool != null:
@@ -134,7 +135,7 @@ func _ready() -> void:
 	
 	_setup_hud()
 	_update_mode_hud()
-	Items_db.init_from_mesh_library(grid_map.mesh_library)
+
 	var capsule := StarterCapsuleBuilder.spawn_capsule(self, ship_scene, grid_map.mesh_library, Vector3.ZERO)
 	if player != null:
 		player.global_position = Vector3(0.0, 1.5, 0.5)

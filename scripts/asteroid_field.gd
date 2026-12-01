@@ -44,7 +44,8 @@ var _check_timer: float = 0.0
 var _is_shutting_down: bool = false
 
 func _ready() -> void:
-	await get_tree().process_frame
+	await Items_db.wait_until_initialized()
+
 	if _init_generator_data():
 		VoxelMeshBuilder.precache_materials(_mesh_lib)
 		_request_next_template()
@@ -80,9 +81,6 @@ func _init_generator_data() -> bool:
 
 	_mesh_lib = main_grid.mesh_library
 	_cell_size = main_grid.cell_size
-
-	if Items_db.STONE == -1:
-		Items_db.init_from_mesh_library(_mesh_lib)
 
 	_base_block_idx = _get_db_index(asteroid_item_name)
 	if _base_block_idx < 0:

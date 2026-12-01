@@ -1,4 +1,7 @@
 extends Node
+signal initialization_completed
+
+var is_initialized: bool = false
 
 # Укажи здесь путь к твоей сцене, из которой ты экспортируешь MeshLibrary!
 const BLOCK_LIBRARY_SCENE_PATH := "res://resources/scenes/block_library.tscn"
@@ -27,6 +30,32 @@ const BIO_GEL: int = -11
 
 var elements_by_id: Dictionary = {}          # StringName -> ElementDef
 var elements_by_runtime_id: Dictionary = {}  # int -> ElementDef
+
+func initialize(mesh_library: MeshLibrary) -> bool:
+	if is_initialized:
+		return true
+
+	if mesh_library == null:
+		push_error("Items_db: MeshLibrary is null!")
+		return false
+
+	init_from_mesh_library(mesh_library)
+	init_elements()
+	init_custom_items()
+
+	is_initialized = true
+	initialization_completed.emit()
+
+	print("Items_db: initialization completed")
+
+	return true
+
+
+func wait_until_initialized() -> void:
+	if is_initialized:
+		return
+
+	await initialization_completed
 
 func init_elements() -> void:
 	elements_by_id.clear()

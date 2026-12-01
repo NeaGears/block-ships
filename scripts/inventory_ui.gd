@@ -95,13 +95,12 @@ func _ready() -> void:
 	layer = 50
 	_build_hotbar_ui()
 	_build_bag_and_craft_ui()
-	await get_tree().process_frame
+
+	await Items_db.wait_until_initialized()
+
 	init_inventory()
 
 func init_inventory() -> void:
-	if block_mesh_library != null and Items_db.HULL == -1:
-		Items_db.init_from_mesh_library(block_mesh_library)
-	Items_db.init_elements()
 	
 	ITEM_DEFS = {
 		Items_db.MULTITOOL: {"name": "Мультитул",    "color": Color(0.2, 0.9, 0.5),   "buildable": false, "is_tool": true},
@@ -680,10 +679,6 @@ func assign_item_to_hotbar(item_id: int, target_slot: int) -> void:
 	
 func _bake_mesh_library_icons() -> void:
 	item_icons.clear()
-
-	# Убедимся, что процедурные меши созданы
-	if Items_db.custom_meshes.is_empty():
-		Items_db.init_custom_items()
 
 	var vp := SubViewport.new()
 	vp.size = Vector2i(128, 128)

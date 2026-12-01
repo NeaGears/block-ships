@@ -16,8 +16,8 @@ func interact_at(world_hit_pos: Vector3, world_normal: Vector3, interactor: Node
 	return false
 	
 func _ready() -> void:
-	# Ждём кадр, чтобы Items_db успел проинициализировать библиотеку блоков в главной сцене
-	await get_tree().process_frame
+	await Items_db.wait_until_initialized()
+
 	for cell in get_used_cells():
 		sync_cell_behavior(cell)
 
