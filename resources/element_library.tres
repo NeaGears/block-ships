@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="ElementLibrary" format=3 uid="uid://dcm50h03ewydj"]
+
+[ext_resource type="Script" uid="uid://d1vn5bdbhb45x" path="res://scripts/ElementDef.gd" id="1_yexyf"]
+[ext_resource type="Script" uid="uid://dior5oj232ljx" path="res://scripts/element_library.gd" id="2_w0ryu"]
+
+[sub_resource type="Resource" id="Resource_ycdy4"]
+script = ExtResource("1_yexyf")
+id = &"fe"
+display_name = "ferrum"
+symbol = "FE"
+atomic_number = 26
+color = Color(0.48235294, 0.57254905, 0.65882355, 1)
+metadata/_custom_type_script = "uid://d1vn5bdbhb45x"
+
+[resource]
+script = ExtResource("2_w0ryu")
+elements = Array[ExtResource("1_yexyf")]([SubResource("Resource_ycdy4")])
+metadata/_custom_type_script = "uid://dior5oj232ljx"

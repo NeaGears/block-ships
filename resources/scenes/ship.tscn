@@ -1,0 +1,7 @@
+[gd_scene format=3 uid="uid://co5sx2o8vafhu"]
+
+[ext_resource type="Script" uid="uid://bl3prhkkkvwqt" path="res://scripts/ship.gd" id="1_l3rv8"]
+
+[node name="Ship" type="RigidBody3D" unique_id=708968178]
+gravity_scale = 0.0
+script = ExtResource("1_l3rv8")

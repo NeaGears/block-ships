@@ -1,0 +1,10 @@
+[gd_resource type="ShaderMaterial" format=3 uid="uid://di3siur831lxq"]
+
+[ext_resource type="Shader" uid="uid://4blp3fjp50hb" path="res://block_librabry1.gdshader" id="1_ygrpo"]
+
+[resource]
+render_priority = 0
+shader = ExtResource("1_ygrpo")
+shader_parameter/base_color = Color(1, 0, 0, 1)
+shader_parameter/line_color = Color(0, 0, 0, 1)
+shader_parameter/line_thickness = 0.02

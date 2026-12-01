@@ -1,0 +1,223 @@
+extends Node
+
+# Укажи здесь путь к твоей сцене, из которой ты экспортируешь MeshLibrary!
+const BLOCK_LIBRARY_SCENE_PATH := "res://resources/scenes/block_library.tscn"
+const ELEMENT_LIBRARY_PATH := "res://resources/element_library.tres"
+# --- НОВАЯ БАЗА ДАННЫХ ---
+var defs_by_id: Dictionary = {}      # StringName -> BlockDef
+var defs_by_index: Dictionary = {}   # int (индекс в MeshLibrary) -> BlockDef
+var custom_meshes: Dictionary = {}   # item_id -> Mesh
+var custom_icons: Dictionary = {}   # item_id -> Texture2D
+# --- СТАРЫЕ КОНСТАНТЫ ДЛЯ ОБРАТНОЙ СОВМЕСТИМОСТИ ---
+var HULL: int = -1
+var ENGINE: int = -1
+var COCKPIT: int = -1
+var STONE: int = -1
+var IRON: int = -1
+var WINDOW: int = -1
+var AIRLOCK: int = -1
+var GENERATOR: int = -1
+var WIRE: int = -1
+var COOPER: int = -1
+var DRILL: int = -1
+var GOLD: int = -1
+
+const MULTITOOL: int = -10
+const BIO_GEL: int = -11
+
+var elements_by_id: Dictionary = {}          # StringName -> ElementDef
+var elements_by_runtime_id: Dictionary = {}  # int -> ElementDef
+
+func init_elements() -> void:
+	elements_by_id.clear()
+	elements_by_runtime_id.clear()
+
+	if not ResourceLoader.exists(ELEMENT_LIBRARY_PATH):
+		push_warning("Items_db: не найдена библиотека элементов: " + ELEMENT_LIBRARY_PATH)
+		return
+
+	var lib: ElementLibrary = load(ELEMENT_LIBRARY_PATH)
+	var next_id: int = -100 # Начинаем с -100, чтобы не пересекаться с -10 (Multitool) и MeshLibrary (>= 0)
+
+	for el in lib.elements:
+		if el == null or el.id == &"":
+			continue
+		el.runtime_id = next_id
+		next_id -= 1
+
+		elements_by_id[el.id] = el
+		elements_by_runtime_id[el.runtime_id] = el
+		if el.icon != null:
+			custom_icons[el.runtime_id] = el.icon
+		elif el.mesh != null:
+			custom_meshes[el.runtime_id] = el.mesh
+		else:
+			custom_meshes[el.runtime_id] = _create_element_capsule_mesh(el.color)
+
+
+func get_element_by_id(id: StringName) -> ElementDef:
+	return elements_by_id.get(id, null)
+
+func get_element_runtime_id(id: StringName) -> int:
+	var el := get_element_by_id(id)
+	return el.runtime_id if el != null else -1
+
+func _create_element_capsule_mesh(col: Color) -> ArrayMesh:
+	var arr_mesh := ArrayMesh.new()
+	var st := SurfaceTool.new()
+
+	var capsule := CapsuleMesh.new()
+	capsule.radius = 0.22
+	capsule.height = 0.65
+
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = col
+	mat.metallic = 0.3
+	mat.roughness = 0.2
+	mat.emission_enabled = true
+	mat.emission = col
+	mat.emission_energy_multiplier = 0.4
+
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_material(mat)
+	st.append_from(capsule, 0, Transform3D.IDENTITY)
+	st.commit(arr_mesh)
+	return arr_mesh
+	
+
+func init_from_mesh_library(lib: MeshLibrary) -> void:
+	if lib == null:
+		return
+
+	defs_by_id.clear()
+	defs_by_index.clear()
+
+	# 1. Загружаем сцену-источник и считываем BlockDef с каждого узла
+	if ResourceLoader.exists(BLOCK_LIBRARY_SCENE_PATH):
+		var packed_lib: PackedScene = load(BLOCK_LIBRARY_SCENE_PATH)
+		var root := packed_lib.instantiate()
+		
+		for child in root.get_children():
+			var def_prop = child.get("def")
+			if def_prop is BlockDef:
+				var def: BlockDef = def_prop
+				var idx := lib.find_item_by_name(child.name)
+				if idx != -1:
+					def.mesh_lib_index = idx
+					def.mesh = lib.get_item_mesh(idx)
+					defs_by_id[def.id] = def
+					defs_by_index[idx] = def
+				else:
+					push_warning("Items_db: узел '%s' есть в сцене, но не найден в MeshLibrary!" % child.name)
+		
+		root.queue_free()
+	else:
+		push_error("Items_db: не найдена сцена библиотеки по пути: " + BLOCK_LIBRARY_SCENE_PATH)
+
+	# 2. Автоматически заполняем старые переменные по ID (или по имени в lib, если BlockDef ещё не навешен)
+	HULL      = _resolve_legacy_index(&"hull", "StructureBlock", lib)
+	ENGINE    = _resolve_legacy_index(&"engine", "EngineBlock", lib)
+	COCKPIT   = _resolve_legacy_index(&"cockpit", "CockPit", lib)
+	STONE     = _resolve_legacy_index(&"stone", "AsteroidBlock", lib)
+	IRON      = _resolve_legacy_index(&"iron", "IronBlock", lib)
+	WINDOW    = _resolve_legacy_index(&"window", "Window", lib)
+	AIRLOCK   = _resolve_legacy_index(&"airlock", "AirLock", lib)
+	GENERATOR = _resolve_legacy_index(&"generator", "Generator", lib)
+	WIRE      = _resolve_legacy_index(&"wire", "Wire", lib)
+	COOPER    = _resolve_legacy_index(&"cooper", "CooperBlock", lib)
+	DRILL     = _resolve_legacy_index(&"drill", "MiningLaserBlock", lib)
+	GOLD      = _resolve_legacy_index(&"gold", "GoldBlock", lib)
+
+
+# Вспомогательный метод: берёт индекс из BlockDef, а если ты ещё не успел повесить скрипт на блок — ищет по старинке
+func _resolve_legacy_index(id: StringName, fallback_node_name: String, lib: MeshLibrary) -> int:
+	if defs_by_id.has(id):
+		return defs_by_id[id].mesh_lib_index
+	return lib.find_item_by_name(fallback_node_name)
+
+
+# --- УДОБНЫЕ МЕТОДЫ ДОСТУПА К ДАННЫМ БЛОКОВ ---
+
+func get_def_by_index(mesh_idx: int) -> BlockDef:
+	return defs_by_index.get(mesh_idx, null)
+
+func get_def_by_id(id: StringName) -> BlockDef:
+	return defs_by_id.get(id, null)
+
+func get_block_mass(mesh_idx: int) -> float:
+	var def := get_def_by_index(mesh_idx)
+	return def.mass if def != null else 10.0
+
+func get_block_max_hp(mesh_idx: int) -> float:
+	var def := get_def_by_index(mesh_idx)
+	return def.max_hp if def != null else 50.0
+
+
+# --- КАСТОМНЫЕ ПРЕДМЕТЫ (оставляем без изменений) ---
+
+func init_custom_items() -> void:
+	custom_meshes[BIO_GEL] = create_biogel_mesh()
+	custom_meshes[MULTITOOL] = create_multitool_mesh()
+
+func create_multitool_mesh() -> ArrayMesh:
+	var arr_mesh := ArrayMesh.new()
+	var st := SurfaceTool.new()
+
+	var body_box := BoxMesh.new()
+	body_box.size = Vector3(0.12, 0.16, 0.45)
+	var body_mat := StandardMaterial3D.new()
+	body_mat.albedo_color = Color(0.22, 0.25, 0.3)
+	body_mat.metallic = 0.6
+	body_mat.roughness = 0.3
+
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_material(body_mat)
+	st.append_from(body_box, 0, Transform3D.IDENTITY)
+	st.commit(arr_mesh)
+
+	var core_box := BoxMesh.new()
+	core_box.size = Vector3(0.08, 0.05, 0.25)
+	var core_mat := StandardMaterial3D.new()
+	core_mat.albedo_color = Color(0.2, 0.95, 0.55)
+	core_mat.emission_enabled = true
+	core_mat.emission = Color(0.2, 0.95, 0.55)
+	core_mat.emission_energy_multiplier = 2.0
+
+	st.clear()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_material(core_mat)
+	st.append_from(core_box, 0, Transform3D(Basis.IDENTITY, Vector3(0, 0.09, -0.02)))
+	st.commit(arr_mesh)
+
+	return arr_mesh
+
+func create_biogel_mesh() -> ArrayMesh:
+	var arr_mesh := ArrayMesh.new()
+	var st := SurfaceTool.new()
+
+	var sphere := SphereMesh.new()
+	sphere.radius = 0.32
+	sphere.height = 0.55
+	var gel_mat := StandardMaterial3D.new()
+	gel_mat.albedo_color = Color(0.85, 0.2, 0.55)
+	gel_mat.emission_enabled = true
+	gel_mat.emission = Color(0.85, 0.2, 0.55)
+	gel_mat.emission_energy_multiplier = 0.8
+	gel_mat.roughness = 0.15
+
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_material(gel_mat)
+	st.append_from(sphere, 0, Transform3D.IDENTITY)
+	st.commit(arr_mesh)
+
+	return arr_mesh
+
+func get_item_mesh(item_id: int, lib: MeshLibrary) -> Mesh:
+	if custom_meshes.has(item_id):
+		return custom_meshes[item_id]
+	var def := get_def_by_index(item_id)
+	if def != null and def.mesh != null:
+		return def.mesh
+	if lib != null and item_id >= 0 and item_id in lib.get_item_list():
+		return lib.get_item_mesh(item_id)
+	return null

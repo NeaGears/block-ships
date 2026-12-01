@@ -1,0 +1,191 @@
+[gd_scene format=3 uid="uid://ds0ukij3ojl1i"]
+
+[ext_resource type="Script" uid="uid://bdc2pqdehcq08" path="res://main.gd" id="1_0xm2m"]
+[ext_resource type="MeshLibrary" uid="uid://54qm4p76itn5" path="res://Block_Library.meshlib" id="1_ig7tw"]
+[ext_resource type="PackedScene" uid="uid://co5sx2o8vafhu" path="res://ship.tscn" id="2_1bvp3"]
+[ext_resource type="Script" uid="uid://u5d61p1nvrlt" path="res://player.gd" id="3_h2yge"]
+[ext_resource type="Script" uid="uid://p3k43o0g4rp2" path="res://multitool.gd" id="5_kek77"]
+[ext_resource type="Script" uid="uid://cwgng2psgt5np" path="res://crosshair.gd" id="5_lquwl"]
+[ext_resource type="Script" uid="uid://c0qkn5la1dibd" path="res://asteroid_field.gd" id="7_5vw27"]
+[ext_resource type="Script" uid="uid://dyh2es4puu13q" path="res://multi_mesh_instance_3d.gd" id="7_272bh"]
+[ext_resource type="PackedScene" uid="uid://d1bme7k3webbf" path="res://inventory_ui.tscn" id="8_5vw27"]
+[ext_resource type="Script" uid="uid://2tquh5o3d57e" path="res://OreData.gd" id="9_4c57u"]
+[ext_resource type="PackedScene" uid="uid://b45fp34w5rqtm" path="res://Director.tscn" id="10_4c57u"]
+[ext_resource type="Script" uid="uid://ceml4b8roks0x" path="res://help_ui.gd" id="12_dg77c"]
+[ext_resource type="Script" uid="uid://dqm6ieoudr5pa" path="res://scripts/ui/waypoint_hud.gd" id="13_ycdy4"]
+
+[sub_resource type="SphereShape3D" id="SphereShape3D_4c57u"]
+radius = 0.4
+
+[sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_7mycd"]
+
+[sub_resource type="Sky" id="Sky_h2yge"]
+sky_material = SubResource("ProceduralSkyMaterial_7mycd")
+
+[sub_resource type="Environment" id="Environment_q4mdq"]
+sky = SubResource("Sky_h2yge")
+ambient_light_source = 3
+ambient_light_color = Color(0.4390491, 0.43904912, 0.43904912, 1)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_q4mdq"]
+transparency = 1
+shading_mode = 0
+albedo_color = Color(1, 1, 1, 0.19607843)
+
+[sub_resource type="BoxMesh" id="BoxMesh_ss6x0"]
+material = SubResource("StandardMaterial3D_q4mdq")
+
+[sub_resource type="Resource" id="Resource_o4omv"]
+script = ExtResource("9_4c57u")
+metadata/_custom_type_script = "uid://2tquh5o3d57e"
+
+[sub_resource type="Resource" id="Resource_r02ar"]
+script = ExtResource("9_4c57u")
+block_name = "COOPER"
+metadata/_custom_type_script = "uid://2tquh5o3d57e"
+
+[sub_resource type="Resource" id="Resource_87465"]
+script = ExtResource("9_4c57u")
+block_name = "GOLD"
+metadata/_custom_type_script = "uid://2tquh5o3d57e"
+
+[node name="main" type="Node3D" unique_id=1868217242]
+process_mode = 3
+script = ExtResource("1_0xm2m")
+ship_scene = ExtResource("2_1bvp3")
+
+[node name="DirectionalLight3D" type="DirectionalLight3D" parent="." unique_id=838045832]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -60, -30, 0)
+shadow_enabled = true
+
+[node name="GridMap" type="GridMap" parent="." unique_id=322843319]
+mesh_library = ExtResource("1_ig7tw")
+cell_size = Vector3(1, 1, 1)
+data = {
+"cells": PackedInt32Array(65532, 65535, 7, 65532, 0, 8, 65531, 65535, 8, 65533, 65535, 8, 65532, 65534, 8, 65531, 0, 1, 65531, 65534, 1441793, 65533, 65534, 655361, 65533, 0, 1048577)
+}
+
+[node name="Player" type="CharacterBody3D" parent="." unique_id=1154896065]
+script = ExtResource("3_h2yge")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Player" unique_id=1708333806]
+transform = Transform3D(0.8, 0, 0, 0, 0.8, 0, 0, 0, 0.8, 0, 0, 0)
+shape = SubResource("SphereShape3D_4c57u")
+
+[node name="Head" type="Camera3D" parent="Player" unique_id=411975306]
+
+[node name="BuildRay" type="RayCast3D" parent="Player/Head" unique_id=1651515952]
+target_position = Vector3(0, 0, -5)
+
+[node name="Multitool" type="Node3D" parent="Player/Head" unique_id=1339825859]
+script = ExtResource("5_kek77")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="." unique_id=261504639]
+environment = SubResource("Environment_q4mdq")
+
+[node name="GameHUD" type="CanvasLayer" parent="." unique_id=1576403890]
+
+[node name="Crosshair" type="ColorRect" parent="GameHUD" unique_id=2117943278 node_paths=PackedStringArray("build_ray")]
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -4.0
+offset_top = -4.0
+offset_right = 4.0
+offset_bottom = 4.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0, 1, 0, 1)
+script = ExtResource("5_lquwl")
+build_ray = NodePath("../../Player/Head/BuildRay")
+
+[node name="ConfigPanel" type="Panel" parent="GameHUD" unique_id=641321262]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 1
+
+[node name="VBoxContainer" type="VBoxContainer" parent="GameHUD/ConfigPanel" unique_id=646314628]
+layout_mode = 0
+offset_right = 40.0
+offset_bottom = 40.0
+theme_override_constants/separation = 5
+
+[node name="Button" type="Button" parent="GameHUD/ConfigPanel/VBoxContainer" unique_id=24410428]
+layout_mode = 2
+action_mode = 0
+text = "W"
+
+[node name="Button2" type="Button" parent="GameHUD/ConfigPanel/VBoxContainer" unique_id=611582413]
+layout_mode = 2
+action_mode = 0
+text = "A"
+
+[node name="Button3" type="Button" parent="GameHUD/ConfigPanel/VBoxContainer" unique_id=1297076035]
+layout_mode = 2
+action_mode = 0
+text = "S"
+
+[node name="Button4" type="Button" parent="GameHUD/ConfigPanel/VBoxContainer" unique_id=1495550805]
+layout_mode = 2
+action_mode = 0
+text = "D"
+
+[node name="Button5" type="Button" parent="GameHUD/ConfigPanel/VBoxContainer" unique_id=378857472]
+layout_mode = 2
+action_mode = 0
+text = "Space"
+
+[node name="Button6" type="Button" parent="GameHUD/ConfigPanel/VBoxContainer" unique_id=1416303448]
+layout_mode = 2
+action_mode = 0
+text = "Ctrl"
+
+[node name="Button7" type="Button" parent="GameHUD/ConfigPanel/VBoxContainer" unique_id=1481743874]
+layout_mode = 2
+action_mode = 0
+text = "Q"
+
+[node name="Button8" type="Button" parent="GameHUD/ConfigPanel/VBoxContainer" unique_id=694612216]
+layout_mode = 2
+action_mode = 0
+text = "E"
+
+[node name="GhostBlock" type="MeshInstance3D" parent="." unique_id=469854976]
+mesh = SubResource("BoxMesh_ss6x0")
+
+[node name="MultiMeshInstance3D" type="MultiMeshInstance3D" parent="." unique_id=24638489]
+script = ExtResource("7_272bh")
+
+[node name="DirectionalLight3D2" type="DirectionalLight3D" parent="." unique_id=982034627]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 120, 60, 0)
+light_color = Color(0, 0, 1, 1)
+light_energy = 0.25
+
+[node name="AsteroidField" type="Node3D" parent="." unique_id=1031375216]
+script = ExtResource("7_5vw27")
+ores = Array[ExtResource("9_4c57u")]([SubResource("Resource_o4omv"), SubResource("Resource_r02ar"), SubResource("Resource_87465")])
+
+[node name="InventoryUI" parent="." unique_id=939052418 instance=ExtResource("8_5vw27")]
+
+[node name="SpaceDirector" parent="." unique_id=1508169062 instance=ExtResource("10_4c57u")]
+
+[node name="HelpUI" type="CanvasLayer" parent="." unique_id=176066124]
+script = ExtResource("12_dg77c")
+
+[node name="CanvasLayer" type="CanvasLayer" parent="." unique_id=2018432065]
+script = ExtResource("13_ycdy4")
+
+[connection signal="pressed" from="GameHUD/ConfigPanel/VBoxContainer/Button" to="." method="_on_group_selected" binds= [0]]
+[connection signal="pressed" from="GameHUD/ConfigPanel/VBoxContainer/Button2" to="." method="_on_group_selected" binds= [1]]
+[connection signal="pressed" from="GameHUD/ConfigPanel/VBoxContainer/Button3" to="." method="_on_group_selected" binds= [2]]
+[connection signal="pressed" from="GameHUD/ConfigPanel/VBoxContainer/Button4" to="." method="_on_group_selected" binds= [3]]
+[connection signal="pressed" from="GameHUD/ConfigPanel/VBoxContainer/Button5" to="." method="_on_group_selected" binds= [4]]
+[connection signal="pressed" from="GameHUD/ConfigPanel/VBoxContainer/Button6" to="." method="_on_group_selected" binds= [5]]
+[connection signal="pressed" from="GameHUD/ConfigPanel/VBoxContainer/Button7" to="." method="_on_group_selected" binds= [6]]
+[connection signal="pressed" from="GameHUD/ConfigPanel/VBoxContainer/Button8" to="." method="_on_group_selected" binds= [7]]

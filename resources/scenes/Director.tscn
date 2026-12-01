@@ -1,0 +1,14 @@
+[gd_scene format=3 uid="uid://b45fp34w5rqtm"]
+
+[ext_resource type="Script" uid="uid://dp8uh3t0l5r21" path="res://scripts/SpaceDirector.tscn.gd" id="1_3gvax"]
+[ext_resource type="Script" uid="uid://ddehrcosp3ppi" path="res://scripts/EnemySpawnCard.gd" id="2_ruv82"]
+[ext_resource type="PackedScene" uid="uid://btoo3d1b7i0j2" path="res://resources/scenes/SpaceParasite.tscn" id="3_dfvri"]
+
+[sub_resource type="Resource" id="Resource_goslu"]
+script = ExtResource("2_ruv82")
+scene = ExtResource("3_dfvri")
+metadata/_custom_type_script = "uid://ddehrcosp3ppi"
+
+[node name="SpaceDirector" type="Node3D" unique_id=1508169062]
+script = ExtResource("1_3gvax")
+spawn_cards = Array[ExtResource("2_ruv82")]([SubResource("Resource_goslu")])

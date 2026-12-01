@@ -1,0 +1,18 @@
+[gd_scene format=3 uid="uid://btoo3d1b7i0j2"]
+
+[ext_resource type="Script" uid="uid://cdgqmf162h8jx" path="res://space_parasite.gd" id="1_gjv5n"]
+
+[sub_resource type="SphereMesh" id="SphereMesh_tx1qq"]
+
+[sub_resource type="SphereShape3D" id="SphereShape3D_c6yl1"]
+
+[node name="Parasite" type="RigidBody3D" unique_id=35266398]
+script = ExtResource("1_gjv5n")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="." unique_id=671504559]
+transform = Transform3D(0.65, 0, 0, 0, 0.65, 0, 0, 0, 0.65, 0, 0, 0)
+mesh = SubResource("SphereMesh_tx1qq")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="MeshInstance3D" unique_id=809650732]
+transform = Transform3D(0.65, 0, 0, 0, 0.65, 0, 0, 0, 0.65, 0, 0, 0)
+shape = SubResource("SphereShape3D_c6yl1")
