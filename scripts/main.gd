@@ -9,6 +9,7 @@ extends Node3D
 @onready var inventory_ui = $InventoryUI
 @onready var multitool = $Player/Head/Multitool
 @onready var space_director: SpaceDirector = get_node_or_null("SpaceDirector")
+var ship_assembler := ShipAssembler.new()
 var is_tool_mode: bool = false
 const MiningRingScript = preload("res://scripts/mining_ring.gd")
 var mining_ring: Control
@@ -82,6 +83,31 @@ func _update_ghost_overlay_color(block_id: int) -> void:
 		_ghost_overlay_mat.albedo_color = Color(1.0, 0.25, 0.25, 0.42)
 
 	ghost_block.material_overlay = _ghost_overlay_mat
+
+func _launch_ship() -> void:
+	build_ray.force_raycast_update()
+
+	if not build_ray.is_colliding() or not (build_ray.get_collider() is GridMap):
+		print("Наведите прицел на блок кокпита!")
+		return
+
+	var target_grid: GridMap = build_ray.get_collider()
+	var hit_pos: Vector3 = build_ray.get_collision_point()
+	var hit_normal: Vector3 = build_ray.get_collision_normal()
+	var inside_block_world: Vector3 = hit_pos - hit_normal * 0.1
+	var target_cell: Vector3i = target_grid.local_to_map(target_grid.to_local(inside_block_world))
+
+	if target_grid.get_cell_item(target_cell) != Items_db.COCKPIT:
+		print("Сборка возможна только при наведении на блок кокпита!")
+		return
+
+	ship_assembler.assemble(
+		target_grid,
+		target_cell,
+		ship_scene,
+		get_parent(),
+		grid_map
+	)
 
 func _attach_ghost_wireframe(parent_ghost: MeshInstance3D, cell_size: Vector3) -> void:
 	if parent_ghost.has_node("WireframeBox"):
@@ -313,39 +339,6 @@ func _process(_delta: float) -> void:
 
 
 
-
-func _remove_block() -> void:
-	build_ray.force_raycast_update()
-	if not build_ray.is_colliding():
-		return
-
-	var collider = build_ray.get_collider()
-	if collider is GridMap:
-		var target_grid: GridMap = collider
-		var hit_pos = build_ray.get_collision_point()
-		var hit_normal = build_ray.get_collision_normal()
-		var hit_world = hit_pos - hit_normal * 0.1
-		var grid_pos = target_grid.local_to_map(target_grid.to_local(hit_world))
-
-		var item_idx = target_grid.get_cell_item(grid_pos)
-		if item_idx == GridMap.INVALID_CELL_ITEM:
-			return
-
-		target_grid.set_cell_item(grid_pos, GridMap.INVALID_CELL_ITEM)
-		if target_grid.has_method("sync_cell_behavior"):
-			target_grid.sync_cell_behavior(grid_pos, true)
-
-		if inventory_ui != null:
-			inventory_ui.add_item(item_idx, 1)
-
-		var groups := _get_grid_engine_groups(target_grid)
-		groups.erase(grid_pos)
-
-		if target_grid != grid_map and target_grid.get_used_cells().is_empty():
-			target_grid.queue_free()
-
-
-
 func _try_select_engine() -> void:
 	build_ray.force_raycast_update()
 	if build_ray.is_colliding() and build_ray.get_collider() is GridMap:
@@ -375,66 +368,7 @@ func _on_group_selected(group_idx: int) -> void:
 		selected_engine_grid = null
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
-func _launch_ship() -> void:
-	build_ray.force_raycast_update()
-	if not build_ray.is_colliding() or not (build_ray.get_collider() is GridMap):
-		print("Наведите прицел на блок кокпита!")
-		return
-		
-	var target_grid: GridMap = build_ray.get_collider()
-	var hit_pos: Vector3 = build_ray.get_collision_point()
-	var hit_normal: Vector3 = build_ray.get_collision_normal()
-	var inside_block_world: Vector3 = hit_pos - hit_normal * 0.1
-	var target_cell: Vector3i = target_grid.local_to_map(target_grid.to_local(inside_block_world))
-	
-	if target_grid.get_cell_item(target_cell) != Items_db.COCKPIT:
-		print("Сборка возможна только при наведении на блок кокпита!")
-		return
-		
-	var ship_cells: Array[Vector3i] = _collect_connected_from(target_grid, target_cell)
-	if ship_cells.is_empty():
-		return
-		
-	var ship = ship_scene.instantiate()
-	get_parent().add_child(ship)
-	# Корабль наследует точную позицию и наклон того астероида (или верстака), на котором построен
-	ship.global_transform = target_grid.global_transform
-	ship.add_to_group("ships")
-	
-	var grid_groups := _get_grid_engine_groups(target_grid)
-	var ship_engine_data: Dictionary = {}
-	for cell in ship_cells:
-		if grid_groups.has(cell):
-			ship_engine_data[cell] = grid_groups[cell]
-		
 
-			
-	ship.engine_groups_data = ship_engine_data
-	var ship_behavior_data: Dictionary = {}
-	if target_grid.has_method("get_behavior_at"):
-		for cell in ship_cells:
-			var b_inst = target_grid.get_behavior_at(cell)
-			if b_inst != null and b_inst.has_method("serialize_state"):
-				ship_behavior_data[cell] = b_inst.serialize_state()
-
-	ship.engine_groups_data = ship_engine_data
-	ship.saved_behaviors_data = ship_behavior_data
-	ship.setup(target_grid, ship_cells)
-	
-	# Удаляем собранные клетки из исходного GridMap
-	for cell in ship_cells:
-		target_grid.set_cell_item(cell, GridMap.INVALID_CELL_ITEM)
-		if target_grid.has_method("sync_cell_behavior"):
-			target_grid.sync_cell_behavior(cell, false)
-		grid_groups.erase(cell)
-		
-	# Если это был астероид и мы угнали его целиком — удаляем пустой узел астероида
-	if target_grid != grid_map and target_grid.get_used_cells().is_empty():
-		target_grid.queue_free()
-	
-	
-	
-	print("Корабль/астероид запущен! Блоков: ", ship_cells.size())
 
 func _interact_with_target() -> void:
 	if piloted_ship != null:
@@ -455,12 +389,18 @@ func _interact_with_target() -> void:
 
 func _enter_ship(ship: RigidBody3D) -> void:
 	piloted_ship = ship
+	piloted_ship.set_drill_inventory(inventory_ui)
 	piloted_ship.set_piloted(true)
-	
+
 	player.process_mode = Node.PROCESS_MODE_DISABLED
 	player.visible = false
 	_update_mode_hud()
 	print("Вы сели в кабину (F — выйти).")
+
+func _restore_player_collision_mask() -> void:
+	await get_tree().create_timer(0.3).timeout
+	if is_instance_valid(player):
+		player.collision_mask = 1
 
 func _exit_ship() -> void:
 	EMSound.is_in_cockpit = false
@@ -473,7 +413,7 @@ func _exit_ship() -> void:
 	piloted_ship = null
 	
 	# Ищем ближайшую свободную точку снаружи обшивки корабля
-	var safe_world_pos: Vector3 = _find_safe_exit_position(ship_ref)
+	var safe_world_pos: Vector3 = ship_ref.find_safe_exit_position(grid_map.cell_size)
 	
 	player.process_mode = Node.PROCESS_MODE_INHERIT
 	player.set_physics_process(true)
@@ -489,217 +429,44 @@ func _exit_ship() -> void:
 		
 	# Кратковременная защита от столкновения на случай касания обшивки
 	player.collision_mask = 0
-	get_tree().create_timer(0.3).timeout.connect(func():
-		if is_instance_valid(player):
-			player.collision_mask = 1
-	)
+	_restore_player_collision_mask()
 	_update_mode_hud()
 	print("Вы покинули кабину.")
 
-# Поиск свободной клетки снаружи корпуса корабля от кокпита
-# Поиск ближайшей пустой клетки прямо рядом с кокпитом (внутри отсека или сразу за ним)
-func _find_safe_exit_position(ship: RigidBody3D) -> Vector3:
-	var occupied_cells: Dictionary = {}
-	var cockpit_cell := Vector3i.ZERO
-	
-	for data in ship.block_data:
-		var c: Vector3i = data["cell"]
-		occupied_cells[c] = true
-		if data["index"] == 2:
-			cockpit_cell = c
+func _update_ship_drills() -> void:
+	if not is_instance_valid(piloted_ship):
+		return
 
-	# Приоритет точек прямо вокруг кокпита на том же уровне (мостик/отсек):
-	# сначала позади кокпита, затем слева, справа, по диагоналям сзади, спереди и сверху
-	var local_candidates: Array[Vector3i] = [
-		Vector3i(0, 0, 1),   # Сзади от кокпита
-		Vector3i(-1, 0, 0),  # Слева
-		Vector3i(1, 0, 0),   # Справа
-		Vector3i(-1, 0, 1),  # Сзади-слева
-		Vector3i(1, 0, 1),   # Сзади-справа
-		Vector3i(0, 0, -1),  # Спереди
-		Vector3i(-1, 0, -1), # Спереди-слева
-		Vector3i(1, 0, -1),  # Спереди-справа
-		Vector3i(0, 1, 0),   # Прямо над кокпитом (если крыши нет)
-		Vector3i(0, 1, 1),   # Над кокпитом сзади
-		Vector3i(0, -1, 0)   # Под кокпитом
-	]
-
-	var cell_size: Vector3 = grid_map.cell_size
-
-	# 1. Проверяем ближайшие клетки в радиусе 1 блока от кокпита
-	for offset in local_candidates:
-		var test_cell: Vector3i = cockpit_cell + offset
-		if not occupied_cells.has(test_cell):
-			# Проверяем, хватает ли высоты (если коллайдер игрока выше 1 блока, проверяем клетку над головой)
-			var head_cell: Vector3i = test_cell + Vector3i(0, 1, 0)
-			if not occupied_cells.has(head_cell):
-				# Центрируем игрока ровно в пустой ячейке
-				var local_pos: Vector3 = (Vector3(test_cell) + Vector3(0.5, 0.5, 0.5)) * cell_size
-				return ship.to_global(local_pos)
-
-	# 2. Если вокруг кокпита в радиусе 1 блока всё заставлено вплотную — ищем ближайшую пустую клетку шире (BFS)
-	var queue: Array[Vector3i] = [cockpit_cell]
-	var visited: Dictionary = {cockpit_cell: true}
-	var dirs: Array[Vector3i] = [
-		Vector3i(0, 0, 1), Vector3i(1, 0, 0), Vector3i(-1, 0, 0),
-		Vector3i(0, 0, -1), Vector3i(0, 1, 0), Vector3i(0, -1, 0)
-	]
-
-	while not queue.is_empty():
-		var curr: Vector3i = queue.pop_front()
-		if not occupied_cells.has(curr) and not occupied_cells.has(curr + Vector3i(0, 1, 0)):
-			var local_pos: Vector3 = (Vector3(curr) + Vector3(0.5, 0.5, 0.5)) * cell_size
-			return ship.to_global(local_pos)
-
-		for d in dirs:
-			var nxt: Vector3i = curr + d
-			if not visited.has(nxt):
-				visited[nxt] = true
-				queue.append(nxt)
-
-	return ship.to_global(ship.cockpit_pos) + (ship.global_transform.basis.y * 3.0)
-
-
+	piloted_ship.drills_enabled = (
+		not HelpUI.is_open
+		and not LoadingScreen.is_loading
+		and not inventory_ui.is_bag_open
+		and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
+	)
+	piloted_ship.drill_inventory = inventory_ui
 
 func _disassemble_ship() -> void:
-	# 1. Определяем, какой корабль разбирать (тот, в котором сидим, или тот, на который смотрим)
 	var target_ship: RigidBody3D = piloted_ship
+
 	if target_ship == null:
 		build_ray.force_raycast_update()
-		if build_ray.is_colliding():
-			var col = build_ray.get_collider()
-			if col is RigidBody3D and col.is_in_group("ships"):
-				target_ship = col
-	
 
-	
+		if build_ray.is_colliding():
+			var collider = build_ray.get_collider()
+
+			if collider is RigidBody3D and collider.is_in_group("ships"):
+				target_ship = collider
+
 	if target_ship == null:
 		print("Наведите прицел на корабль (или сядьте в него), чтобы разобрать!")
 		return
-		
+
 	if piloted_ship == target_ship:
 		_exit_ship()
 
-	# 2. Выравниваем текущий поворот корабля до ближайшего поворота сетки (шаг 90°)
-	var snapped_ship_basis: Basis = _snap_basis_to_grid(target_ship.global_transform.basis)
-	
-	# 3. Переводим локальные координаты всех блоков в целевые ячейки GridMap рядом с текущей позицией корабля
-	var planned_blocks: Array[Dictionary] = []
-	for data in target_ship.block_data:
-		
-		
-		
-		var local_pos: Vector3 = data["pos"]
-		var block_basis: Basis = data["basis"]
-		
-		# Мировая позиция блока с учётом выровненного поворота корабля
-		var rotated_world_pos: Vector3 = target_ship.global_position + (snapped_ship_basis * local_pos)
-		var target_cell: Vector3i = grid_map.local_to_map(grid_map.to_local(rotated_world_pos))
-		
-		# Новый поворот самого блока в сетке
-		var new_block_basis: Basis = (snapped_ship_basis * block_basis).orthonormalized()
-		var orientation_idx: int = grid_map.get_orthogonal_index_from_basis(new_block_basis)
-		
-		var b_state: Dictionary = {}
-		var b_inst = target_ship.get_behavior_at(data["cell"])
-		if b_inst != null and b_inst.has_method("serialize_state"):
-			b_state = b_inst.serialize_state()
+	ship_assembler.disassemble(target_ship, grid_map, engine_groups)
 
-		planned_blocks.append({
-			"cell": target_cell,
-			"index": data["index"],
-			"orientation": orientation_idx,
-			"groups": data.get("groups", 0),
-			"behavior_state": b_state
-		})
 
-	# 4. Ищем ближайшее свободное пространство в сетке (если на целевых клетках уже есть другие блоки)
-	var safe_offset: Vector3i = _find_nearest_free_offset(planned_blocks)
-
-	# 5. Ставим все блоки на найденное свободное место и удаляем физический корабль
-	
-	
-	
-	for item in planned_blocks:
-		var final_cell: Vector3i = item["cell"] + safe_offset
-		grid_map.set_cell_item(final_cell, item["index"], item["orientation"])
-		if grid_map.has_method("sync_cell_behavior"):
-			grid_map.sync_cell_behavior(final_cell, false, item.get("behavior_state", {}))
-		
-		if item["index"] == 1:
-			var saved = item["groups"]
-			engine_groups[final_cell] = saved.duplicate() if saved is Array else saved
-
-	target_ship.queue_free()
-	print("Корабль разобран в ближайшее свободное пространство (смещение: ", safe_offset, ").")
-
-# Поиск ближайшего свободного смещения в 3D-сетке, чтобы блоки корабля не перекрыли существующие постройки
-func _find_nearest_free_offset(planned_blocks: Array[Dictionary]) -> Vector3i:
-	var queue: Array[Vector3i] = [Vector3i.ZERO]
-	var visited: Dictionary = {Vector3i.ZERO: true}
-	var dirs: Array[Vector3i] = [
-		Vector3i(1, 0, 0), Vector3i(-1, 0, 0),
-		Vector3i(0, 1, 0), Vector3i(0, -1, 0),
-		Vector3i(0, 0, 1), Vector3i(0, 0, -1)
-	]
-	
-	var max_checks := 2000 # Ограничение радиуса поиска на случай переполнения
-	var checks := 0
-	
-	while not queue.is_empty() and checks < max_checks:
-		var offset: Vector3i = queue.pop_front()
-		checks += 1
-		
-		# Проверяем, свободны ли все клетки под корпус корабля при данном смещении
-		var all_free := true
-		for item in planned_blocks:
-			var check_cell: Vector3i = item["cell"] + offset
-			if grid_map.get_cell_item(check_cell) != GridMap.INVALID_CELL_ITEM:
-				all_free = false
-				break
-				
-		if all_free:
-			return offset
-			
-		for d in dirs:
-			var next_offset: Vector3i = offset + d
-			if not visited.has(next_offset):
-				visited[next_offset] = true
-				queue.append(next_offset)
-				
-	return Vector3i.ZERO
-
-# Округление произвольного 3D-поворота корабля до ближайшей ортогональной ориентации сетки (90°)
-func _snap_basis_to_grid(b: Basis) -> Basis:
-	var axes: Array[Vector3] = [
-		Vector3.RIGHT, Vector3.LEFT,
-		Vector3.UP, Vector3.DOWN,
-		Vector3.FORWARD, Vector3.BACK
-	]
-	
-	# Находим ближайшую ось для направления "Вправо" (X)
-	var best_x := Vector3.RIGHT
-	var max_dot_x := -2.0
-	for a in axes:
-		var d := b.x.normalized().dot(a)
-		if d > max_dot_x:
-			max_dot_x = d
-			best_x = a
-			
-	# Находим ближайшую перпендикулярную ось для "Вверх" (Y)
-	var best_y := Vector3.UP
-	var max_dot_y := -2.0
-	for a in axes:
-		if abs(a.dot(best_x)) > 0.1:
-			continue
-		var d := b.y.normalized().dot(a)
-		if d > max_dot_y:
-			max_dot_y = d
-			best_y = a
-			
-	# Ось Z вычисляем через векторное произведение для гарантированной ортогональности
-	var best_z := best_x.cross(best_y).normalized()
-	return Basis(best_x, best_y, best_z).orthonormalized()
 
 func align_to_normal(hit_normal: Vector3) -> Basis:
 	var n := hit_normal.round()
@@ -709,28 +476,7 @@ func align_to_normal(hit_normal: Vector3) -> Basis:
 	else:
 		return Basis.looking_at(thrust_dir, Vector3.UP)
 
-func _collect_connected_from(target_grid: GridMap, start_cell: Vector3i) -> Array[Vector3i]:
-	var visited: Dictionary = {start_cell: true}
-	var queue: Array[Vector3i] = [start_cell]
-	var result: Array[Vector3i] = []
 
-	var directions: Array[Vector3i] = [
-		Vector3i(1, 0, 0), Vector3i(-1, 0, 0),
-		Vector3i(0, 1, 0), Vector3i(0, -1, 0),
-		Vector3i(0, 0, 1), Vector3i(0, 0, -1)
-	]
-
-	while not queue.is_empty():
-		var curr: Vector3i = queue.pop_front()
-		result.append(curr)
-
-		for dir in directions:
-			var neighbor: Vector3i = curr + dir
-			if not visited.has(neighbor) and target_grid.get_cell_item(neighbor) != GridMap.INVALID_CELL_ITEM:
-				visited[neighbor] = true
-				queue.append(neighbor)
-
-	return result
 	
 func _get_grid_engine_groups(grid) -> Dictionary:
 	if not (grid is GridMap):
@@ -843,19 +589,33 @@ func _on_block_mined_by_tool(target_grid: Node, cell: Vector3i, item_idx: int) -
 		)
 
 	elif target_grid is VoxelAsteroid:
-		if target_grid.get_cell_item(cell) == item_idx:
-			target_grid.set_cell_item(cell, GridMap.INVALID_CELL_ITEM)
-
-			if inventory_ui != null:
-				inventory_ui.add_item(item_idx, 1)
-
-			if space_director != null:
-				space_director.add_threat_credits(noise_credits)
-
-			mined = true
+		mined = _mine_voxel_asteroid(target_grid, cell, item_idx, noise_credits)
 
 	if mined:
 		EMSound.play_block_place()
+
+
+func _mine_voxel_asteroid(
+	target: VoxelAsteroid,
+	cell: Vector3i,
+	item_id: int,
+	noise_credits: float
+) -> bool:
+	if not is_instance_valid(target):
+		return false
+
+	if target.get_cell_item(cell) != item_id:
+		return false
+
+	target.set_cell_item(cell, GridMap.INVALID_CELL_ITEM)
+
+	if inventory_ui != null:
+		inventory_ui.add_item(item_id, 1)
+
+	if space_director != null and space_director.has_method("add_threat_credits"):
+		space_director.add_threat_credits(noise_credits)
+
+	return true
 
 
 		
@@ -896,6 +656,8 @@ func _calc_block_local_basis(target_grid: GridMap, block_id: int, is_hit_surface
 	if block_id == Items_db.ENGINE and is_hit_surface:
 		return align_to_normal(local_normal).orthonormalized()
 	return _get_player_facing_basis(target_grid)
+	
+	
 	
 func _place_block() -> void:
 	if is_idle_mode:

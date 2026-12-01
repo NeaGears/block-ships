@@ -429,15 +429,12 @@ func _process_attached_ship(delta: float) -> void:
 			linear_velocity = ship_vel + eject_dir * 12.0
 			return
 
-	var pg = attached_ship.get("power_grid")
-	var cell_is_powered: bool = (pg != null and pg.powered_cells.has(attached_cell))
+	var cell_is_powered: bool = attached_ship.is_cell_powered(attached_cell)
 
 	if cell_is_powered:
 		if not is_draining_power:
 			is_draining_power = true
-			pg.parasite_drain += energy_drain
-			pg._recalculate_power_balance()
-			attached_ship._update_power_visuals()
+			attached_ship.set_parasite_drain(get_instance_id(), energy_drain)
 	else:
 		_stop_draining()
 		tick_timer += delta
@@ -450,12 +447,7 @@ func _process_attached_ship(delta: float) -> void:
 
 func _stop_draining() -> void:
 	if is_draining_power and is_instance_valid(attached_ship):
-		var pg = attached_ship.get("power_grid")
-		if pg != null:
-			pg.parasite_drain = max(0.0, pg.parasite_drain - energy_drain)
-			pg._recalculate_power_balance()
-			attached_ship._update_power_visuals()
-	is_draining_power = false
+		attached_ship.set_parasite_drain(get_instance_id(), 0.0)
 
 func _detach() -> void:
 	_stop_draining()
@@ -650,7 +642,7 @@ var attach_normal_local: Vector3 = Vector3.UP  # Нормаль грани бл�
 func _detach_and_fling(fling_dir: Vector3, outward_normal: Vector3) -> void:
 	var ship_ref: Node3D = attached_ship
 	var ship_vel: Vector3 = Vector3.ZERO
-	
+	_stop_draining()
 	if ship_ref is RigidBody3D:
 		ship_vel = (ship_ref as RigidBody3D).linear_velocity
 

@@ -1,5 +1,7 @@
 extends RigidBody3D
 
+var drills_enabled: bool = false
+var drill_inventory: Node = null
 @export_group("Физика столкновений")
 @export var min_impact_speed: float = 4.0       # Мягкий удар до 4 м/с — без урона
 @export var ship_damage_mult: float = 5.0       # Множитель урона по блокам корабля
@@ -14,6 +16,7 @@ var _prev_velocity: Vector3 = Vector3.ZERO
 var _impact_cooldown: float = 0.0
 
 var power_grid: ShipPowerGrid
+var parasite_drains: Dictionary = {}
 var wire_meshes: Dictionary = {} # Vector3i -> MeshInstance3D
 var _combined_glass_mesh: MeshInstance3D = null
 var _cached_glass_mat: Material = null
@@ -23,6 +26,10 @@ var power_hud: CanvasLayer
 var power_label: Label
 
 var is_piloted: bool = false
+
+func set_drill_inventory(inventory: Node) -> void:
+	drill_inventory = inventory
+	
 var block_data: Array = []
 var block_hp: Dictionary = {} # Vector3i -> float
 
@@ -279,6 +286,28 @@ func _physics_process(delta: float) -> void:
 	if total_local_torque != Vector3.ZERO:
 		apply_torque(global_transform.basis * total_local_torque)
 
+func _process_drills(delta: float) -> void:
+	if HelpUI.is_open or LoadingScreen.is_loading:
+		return
+
+	var inv_ui = drill_inventory
+	var bag_open: bool = (
+		inv_ui != null
+		and inv_ui.get("is_bag_open") == true
+	)
+	var wants_fire: bool = (
+		is_piloted
+		and not bag_open
+		and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
+	)
+
+	if power_grid != null:
+		power_grid.set_drills_active(wants_fire)
+
+	for b_inst in behavior_registry.get_all_behaviors():
+		if b_inst is DrillInstance:
+			b_inst.tick_drill(delta, wants_fire, inv_ui)
+
 # --- ВИЗУАЛИЗАЦИЯ ЭНЕРГОСЕТИ ---
 func _update_power_visuals() -> void:
 	if power_grid == null:
@@ -434,22 +463,6 @@ func _chip_gridmap_asteroid(target: Node, hit_world_pos: Vector3, damage: float)
 
 
 
-
-func _process_drills(delta: float) -> void:
-	if HelpUI.is_open or LoadingScreen.is_loading:
-		return
-
-	var inv_ui = get_tree().get_first_node_in_group("inventory_ui")
-	var bag_open: bool = (inv_ui != null and inv_ui.get("is_bag_open") == true)
-	var wants_fire: bool = is_piloted and not bag_open and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
-
-	if power_grid != null:
-		power_grid.set_drills_active(wants_fire)
-
-	for b_inst in behavior_registry.get_all_behaviors():
-		if b_inst is DrillInstance:
-			b_inst.tick_drill(delta, wants_fire, inv_ui)
-
 func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 	if _impact_cooldown > 0.0:
 		return
@@ -491,3 +504,84 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 		elif collider is GridMap or (collider is Node and collider.is_in_group("asteroids")):
 			_chip_gridmap_asteroid(collider, world_contact, asteroid_dmg)
 		break
+		
+# Поиск свободной клетки снаружи корпуса корабля от кокпита
+# Поиск ближайшей пустой клетки прямо рядом с кокпитом (внутри отсека или сразу за ним)
+func find_safe_exit_position(cell_size: Vector3) -> Vector3:
+	var occupied_cells: Dictionary = {}
+	var cockpit_cell := Vector3i.ZERO
+	
+	for data in self.block_data:
+		var c: Vector3i = data["cell"]
+		occupied_cells[c] = true
+		if data["index"] == 2:
+			cockpit_cell = c
+
+	# Приоритет точек прямо вокруг кокпита на том же уровне (мостик/отсек):
+	# сначала позади кокпита, затем слева, справа, по диагоналям сзади, спереди и сверху
+	var local_candidates: Array[Vector3i] = [
+		Vector3i(0, 0, 1),   # Сзади от кокпита
+		Vector3i(-1, 0, 0),  # Слева
+		Vector3i(1, 0, 0),   # Справа
+		Vector3i(-1, 0, 1),  # Сзади-слева
+		Vector3i(1, 0, 1),   # Сзади-справа
+		Vector3i(0, 0, -1),  # Спереди
+		Vector3i(-1, 0, -1), # Спереди-слева
+		Vector3i(1, 0, -1),  # Спереди-справа
+		Vector3i(0, 1, 0),   # Прямо над кокпитом (если крыши нет)
+		Vector3i(0, 1, 1),   # Над кокпитом сзади
+		Vector3i(0, -1, 0)   # Под кокпитом
+	]
+
+	# 1. Проверяем ближайшие клетки в радиусе 1 блока от кокпита
+	for offset in local_candidates:
+		var test_cell: Vector3i = cockpit_cell + offset
+		if not occupied_cells.has(test_cell):
+			# Проверяем, хватает ли высоты (если коллайдер игрока выше 1 блока, проверяем клетку над головой)
+			var head_cell: Vector3i = test_cell + Vector3i(0, 1, 0)
+			if not occupied_cells.has(head_cell):
+				# Центрируем игрока ровно в пустой ячейке
+				var local_pos: Vector3 = (Vector3(test_cell) + Vector3(0.5, 0.5, 0.5)) * cell_size
+				return self.to_global(local_pos)
+
+	# 2. Если вокруг кокпита в радиусе 1 блока всё заставлено вплотную — ищем ближайшую пустую клетку шире (BFS)
+	var queue: Array[Vector3i] = [cockpit_cell]
+	var visited: Dictionary = {cockpit_cell: true}
+	var dirs: Array[Vector3i] = [
+		Vector3i(0, 0, 1), Vector3i(1, 0, 0), Vector3i(-1, 0, 0),
+		Vector3i(0, 0, -1), Vector3i(0, 1, 0), Vector3i(0, -1, 0)
+	]
+
+	while not queue.is_empty():
+		var curr: Vector3i = queue.pop_front()
+		if not occupied_cells.has(curr) and not occupied_cells.has(curr + Vector3i(0, 1, 0)):
+			var local_pos: Vector3 = (Vector3(curr) + Vector3(0.5, 0.5, 0.5)) * cell_size
+			return self.to_global(local_pos)
+
+		for d in dirs:
+			var nxt: Vector3i = curr + d
+			if not visited.has(nxt):
+				visited[nxt] = true
+				queue.append(nxt)
+
+	return self.to_global(self.cockpit_pos) + (self.global_transform.basis.y * 3.0)
+
+func set_parasite_drain(source_id: int, amount: float) -> void:
+	if amount > 0.0:
+		parasite_drains[source_id] = amount
+	else:
+		parasite_drains.erase(source_id)
+
+	if power_grid == null:
+		return
+
+	var total_drain: float = 0.0
+	for drain in parasite_drains.values():
+		total_drain += drain
+
+	power_grid.parasite_drain = total_drain
+	power_grid._recalculate_power_balance()
+	_update_power_visuals()
+
+func is_cell_powered(cell: Vector3i) -> bool:
+	return power_grid != null and power_grid.powered_cells.has(cell)
