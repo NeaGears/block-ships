@@ -34,9 +34,16 @@ func _unhandled_input(event: InputEvent) -> void:
 		look_angles.y = clamp(look_angles.y - event.relative.y * mouse_sensitivity, deg_to_rad(-85), deg_to_rad(85))
 		cockpit_cam.rotation = Vector3(look_angles.y, look_angles.x, 0.0)
 
-func on_destroyed() -> void:
+func on_removed() -> void:
 	if cam_pivot != null and is_instance_valid(cam_pivot):
 		cam_pivot.queue_free()
+	cam_pivot = null
+	cockpit_cam = null
+	is_active = false
+
+
+func on_destroyed() -> void:
+	on_removed()
 		
 func interact(_interactor: Node = null) -> bool:
 	if _interactor == null:

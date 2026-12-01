@@ -27,6 +27,8 @@ func sync_cell_behavior(cell: Vector3i, is_destroyed: bool = false, saved_state:
 		if is_instance_valid(old_inst):
 			if is_destroyed:
 				old_inst.on_destroyed()
+			else:
+				old_inst.on_removed()
 			old_inst.queue_free()
 		behaviors_by_cell.erase(cell)
 
