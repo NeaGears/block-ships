@@ -23,3 +23,6 @@ func interact(_interactor: Node = null) -> bool:
 ## Вызывается перед уничтожением блока при получении урона
 func on_destroyed() -> void:
 	pass
+	
+func on_removed() -> void:
+	pass

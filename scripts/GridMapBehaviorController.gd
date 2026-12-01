@@ -1,8 +1,10 @@
 class_name GridMapBehaviorController
 extends GridMap
 
-var behaviors_by_cell: Dictionary = {} # Vector3i -> BlockBehaviorInstance
-
+var behavior_registry := BlockBehaviorRegistry.new()
+var behaviors_by_cell: Dictionary:
+	get:
+		return behavior_registry.behaviors_by_cell
 
 ## Универсальный метод взаимодействия по лучу (точно как в Ship.gd)
 func interact_at(world_hit_pos: Vector3, world_normal: Vector3, interactor: Node = null) -> bool:
@@ -23,14 +25,7 @@ func _ready() -> void:
 
 func sync_cell_behavior(cell: Vector3i, is_destroyed: bool = false, saved_state: Dictionary = {}) -> void:
 	if behaviors_by_cell.has(cell):
-		var old_inst: BlockBehaviorInstance = behaviors_by_cell[cell]
-		if is_instance_valid(old_inst):
-			if is_destroyed:
-				old_inst.on_destroyed()
-			else:
-				old_inst.on_removed()
-			old_inst.queue_free()
-		behaviors_by_cell.erase(cell)
+		behavior_registry.remove(cell, is_destroyed)
 
 	var mesh_idx := get_cell_item(cell)
 	if mesh_idx == INVALID_CELL_ITEM:
@@ -46,4 +41,4 @@ func sync_cell_behavior(cell: Vector3i, is_destroyed: bool = false, saved_state:
 			b_inst.setup(self, cell, local_pos, basis, null, null, {})
 			if not saved_state.is_empty() and b_inst.has_method("deserialize_state"):
 				b_inst.deserialize_state(saved_state)
-			behaviors_by_cell[cell] = b_inst
+			behavior_registry.register(cell, b_inst)

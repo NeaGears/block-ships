@@ -5,7 +5,11 @@ extends RigidBody3D
 @export var ship_damage_mult: float = 5.0       # Множитель урона по блокам корабля
 @export var asteroid_damage_mult: float = 8.0   # Насколько сильно удар крошит астероид
 var saved_behaviors_data: Dictionary = {} # Vector3i -> Dictionary
-var behaviors_by_cell: Dictionary = {} # Vector3i -> BlockBehaviorInstance
+var behavior_registry := BlockBehaviorRegistry.new()
+
+var behaviors_by_cell: Dictionary:
+	get:
+		return behavior_registry.behaviors_by_cell
 
 var _prev_velocity: Vector3 = Vector3.ZERO
 var _impact_cooldown: float = 0.0
@@ -61,10 +65,7 @@ func setup(ship_grid: GridMap, cells: Array) -> void:
 	var total_mass := 0.0
 	var weighted_pos_sum := Vector3.ZERO
 
-	for b_inst in behaviors_by_cell.values():
-		if is_instance_valid(b_inst):
-			b_inst.queue_free()
-	behaviors_by_cell.clear()
+	behavior_registry.clear()
 	block_data.clear()
 	block_hp.clear()
 	wire_meshes.clear()
@@ -147,7 +148,7 @@ func setup(ship_grid: GridMap, cells: Array) -> void:
 				b_inst.setup(self, cell, local_pos, basis, mesh_inst, col_inst, {"groups": assigned_groups})
 				if saved_behaviors_data.has(cell) and b_inst.has_method("deserialize_state"):
 					b_inst.deserialize_state(saved_behaviors_data[cell])
-				behaviors_by_cell[cell] = b_inst
+				behavior_registry.register(cell, b_inst)
 
 	# Строим объединённое панорамное окно с общей рамкой по внешнему контуру
 	_rebuild_combined_glass()
@@ -421,10 +422,7 @@ func _destroy_cell(cell: Vector3i) -> void:
 	block_hp.erase(cell)
 	wire_meshes.erase(cell)
 
-	if behaviors_by_cell.has(cell):
-		behaviors_by_cell[cell].on_destroyed()
-		behaviors_by_cell[cell].queue_free()
-		behaviors_by_cell.erase(cell)
+	behavior_registry.remove(cell, true)
 	# Удаляем меш, коллизию и запись из block_data
 	for i in range(block_data.size() - 1, -1, -1):
 		var b: Dictionary = block_data[i]
