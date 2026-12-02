@@ -2,10 +2,12 @@ extends Node
 signal initialization_completed
 
 var is_initialized: bool = false
-
+var item_factory := ItemFactory.new()
 # Укажи здесь путь к твоей сцене, из которой ты экспортируешь MeshLibrary!
 const BLOCK_LIBRARY_SCENE_PATH := "res://resources/scenes/block_library.tscn"
 const ELEMENT_LIBRARY_PATH := "res://resources/element_library.tres"
+const ITEM_DEFINITIONS_PATH := "res://scripts/items/definitions/"
+var items_registry := ItemsRegistry.new()
 # --- НОВАЯ БАЗА ДАННЫХ ---
 # Постоянные ID предметов <-> временные runtime ID
 var item_ids_by_runtime_id: Dictionary = {} # int -> StringName
@@ -48,6 +50,7 @@ func initialize(mesh_library: MeshLibrary) -> bool:
 	init_from_mesh_library(mesh_library)
 	init_elements()
 	init_custom_items()
+	init_item_definitions()
 
 	is_initialized = true
 	initialization_completed.emit()
@@ -94,10 +97,6 @@ func init_elements() -> void:
 func _register_item_id(item_id: StringName, runtime_id: int) -> void:
 	if item_id == &"":
 		return
-	print("%s %s %s",
-	[item_id, runtime_id]
-		
-	)
 	item_ids_by_runtime_id[runtime_id] = item_id
 	runtime_ids_by_item_id[item_id] = runtime_id
 
@@ -224,8 +223,16 @@ func get_block_max_hp(mesh_idx: int) -> float:
 func init_custom_items() -> void:
 	custom_meshes[BIO_GEL] = create_biogel_mesh()
 	custom_meshes[MULTITOOL] = create_multitool_mesh()
+
 	_register_item_id(MULTITOOL_ID, MULTITOOL)
 	_register_item_id(BIO_GEL_ID, BIO_GEL)
+
+
+func get_item_definition_by_runtime_id(runtime_id: int) -> ItemDef:
+	var item_id := get_item_id(runtime_id)
+	if item_id == &"":
+		return null
+	return items_registry.get_definition(item_id)
 
 func create_multitool_mesh() -> ArrayMesh:
 	var arr_mesh := ArrayMesh.new()
@@ -289,3 +296,85 @@ func get_item_mesh(item_id: int, lib: MeshLibrary) -> Mesh:
 	if lib != null and item_id >= 0 and item_id in lib.get_item_list():
 		return lib.get_item_mesh(item_id)
 	return null
+
+func get_item_definition(item_id: StringName) -> ItemDef:
+	return items_registry.get_definition(item_id)
+
+func create_item_instance(
+	item_id: StringName,
+	amount: int = 1,
+	saved_data: Dictionary = {}
+) -> ItemInstance:
+	var definition := items_registry.get_definition(item_id)
+	if definition == null:
+		push_warning("Items_db: неизвестный предмет: " + String(item_id))
+		return null
+
+	return item_factory.create(definition, amount, saved_data)
+
+func init_item_definitions() -> void:
+	items_registry.definitions.clear()
+
+	var directory := DirAccess.open(ITEM_DEFINITIONS_PATH)
+	if directory == null:
+		push_warning("Items_db: не найдена папка предметов: " + ITEM_DEFINITIONS_PATH)
+		return
+
+	directory.list_dir_begin()
+	var file_name := directory.get_next()
+
+	while file_name != "":
+		if not directory.current_is_dir() and file_name.ends_with(".tres"):
+			var resource_path := ITEM_DEFINITIONS_PATH.path_join(file_name)
+			var definition := load(resource_path) as ItemDef
+
+			if definition != null:
+				if items_registry.register(definition):
+					_register_item_id(
+						definition.id,
+						_get_or_assign_item_runtime_id(definition.id)
+					)
+			else:
+				push_warning("Items_db: ресурс не является ItemDef: " + resource_path)
+
+		file_name = directory.get_next()
+
+	directory.list_dir_end()
+	
+func _get_or_assign_item_runtime_id(item_id: StringName) -> int:
+	if runtime_ids_by_item_id.has(item_id):
+		return runtime_ids_by_item_id[item_id]
+
+	var runtime_id := -1000
+	while item_ids_by_runtime_id.has(runtime_id):
+		runtime_id -= 1
+
+	return runtime_id
+	
+func use_item(
+	item_id: StringName,
+	amount: int,
+	user: Node,
+	target: Node = null
+) -> Dictionary:
+	var definition := items_registry.get_definition(item_id)
+	if definition == null:
+		return {"success": false, "amount": amount}
+
+	if definition.behavior_script == null:
+		return {"success": false, "amount": amount}
+
+	var instance := item_factory.create(definition, amount)
+	if instance == null or instance.behavior == null:
+		return {"success": false, "amount": amount}
+
+	if not instance.behavior.can_use(user):
+		return {"success": false, "amount": amount}
+
+	var success := instance.behavior.use(user, target)
+
+	return {
+		"success": success,
+		"amount": instance.amount,
+		"state": instance.state.duplicate(true)
+	}

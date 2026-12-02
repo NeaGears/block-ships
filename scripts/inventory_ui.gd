@@ -194,7 +194,7 @@ func init_inventory() -> void:
 	print("== Инвентарь загружен == |", items)
 	print("=== INVENTORY UI DEBUG ===")
 	for stable_id in items.keys():
-		var runtime_id := Items_db.get_runtime_id(stable_id)
+		var runtime_id: int = Items_db.get_runtime_id(stable_id)
 		print(
 			"runtime=", runtime_id,
 			" stable=", stable_id,
@@ -266,7 +266,7 @@ func _is_buildable(runtime_id: int) -> bool:
 	"""Проверяет, можно ли построить блок по его runtime ID через BlockDef"""
 	if runtime_id < 0:
 		return false
-	var def := Items_db.get_def_by_index(runtime_id)
+	var def : BlockDef = Items_db.get_def_by_index(runtime_id)
 	return def != null and def.is_buildable
 
 func get_active_block_id() -> int:
@@ -340,6 +340,38 @@ func has_item(item_id: Variant, amount: int = 1) -> bool:
 
 	return items.get(stable_id, 0) >= amount
 
+func use_item(item_id: Variant, user: Node, target: Node = null) -> bool:
+	var stable_id := _to_stable_item_id(item_id)
+	if stable_id == &"":
+		return false
+
+	var current_amount: int = int(items.get(stable_id, 0))
+	if current_amount <= 0:
+		return false
+
+	var instance: ItemInstance = Items_db.create_item_instance(
+		stable_id,
+		current_amount
+	)
+	if instance == null or instance.behavior == null:
+		return false
+
+	if not instance.behavior.can_use(user):
+		return false
+
+	if not instance.behavior.use(user, target):
+		return false
+
+	var remaining_amount: int = clampi(instance.amount, 0, current_amount)
+	if remaining_amount != current_amount:
+		if remaining_amount == 0:
+			items.erase(stable_id)
+		else:
+			items[stable_id] = remaining_amount
+
+		refresh_ui()
+
+	return true
 
 func consume_item(item_id: Variant, amount: int = 1) -> bool:
 	var stable_id := _to_stable_item_id(item_id)
@@ -353,7 +385,7 @@ func consume_item(item_id: Variant, amount: int = 1) -> bool:
 func _to_stable_item_id(item_id: Variant) -> StringName:
 	print("_to_stable_item_id")
 	if item_id is int:
-		var stable_id := Items_db.get_item_id(item_id)
+		var stable_id : StringName = Items_db.get_item_id(item_id)
 		if stable_id != &"":
 			return stable_id
 
