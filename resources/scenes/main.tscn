@@ -87,6 +87,7 @@ script = ExtResource("6_gqmmt")
 environment = SubResource("Environment_q4mdq")
 
 [node name="GameHUD" type="CanvasLayer" parent="." unique_id=1576403890]
+layer = 10000
 
 [node name="Crosshair" type="ColorRect" parent="GameHUD" unique_id=2117943278 node_paths=PackedStringArray("build_ray")]
 anchors_preset = 8

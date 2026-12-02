@@ -1,3 +1,4 @@
+class_name GameHUD
 extends CanvasLayer
 
 var mode_label: Label

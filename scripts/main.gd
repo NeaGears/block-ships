@@ -34,9 +34,8 @@ var piloted_ship: RigidBody3D = null
 var cockpit_look_angles: Vector2 = Vector2.ZERO
 var selected_engine_grid: GridMap = null
 const MOUSE_SENSITIVITY := 0.003
-var mode_label: Label
-var status_label: Label
 var status_timer: float = 0.0
+var game_hud: GameHUD = null
 var _ghost_overlay_mat: StandardMaterial3D
 var _debug_teleport_layer: CanvasLayer
 var _debug_teleport_input: LineEdit
@@ -257,8 +256,24 @@ func _ready() -> void:
 	if inventory_ui != null:
 		inventory_ui.slot_changed.connect(_on_hotbar_slot_changed)
 	
-	_setup_hud()
-	_update_mode_hud()
+	# Инициализируем вынесенные UI-классы
+	game_hud = GameHUD.new()
+	add_child(game_hud)
+	game_hud.set_mode("РЕЖИМ: СТРОИТЕЛЬСТВО [TAB — настройка]", Color(0.7, 1.0, 0.7))
+
+	# Кольцо_progress при добыче (перенесено из удалённого _setup_hud)
+	mining_ring = MiningRingScript.new()
+	mining_ring.custom_minimum_size = Vector2(48, 48)
+	mining_ring.set_anchors_preset(Control.PRESET_CENTER)
+	mining_ring.offset_left = -24
+	mining_ring.offset_top = -24
+	mining_ring.offset_right = 24
+	mining_ring.offset_bottom = 24
+	game_hud.add_child(mining_ring)
+
+	var power_hud_node = PowerHUD.new()
+	add_child(power_hud_node)
+	power_hud_node.add_to_group("power_hud")
 
 	var capsule := StarterCapsuleBuilder.spawn_capsule(self, ship_scene, grid_map.mesh_library, Vector3.ZERO)
 	if player != null:
@@ -414,9 +429,6 @@ func _process(_delta: float) -> void:
 		return
 	if status_timer > 0.0:
 		status_timer -= _delta
-	if status_timer <= 0.0 and status_label != null:
-		status_label.text = ""
-	
 	if piloted_ship != null or is_config_mode:
 		ghost_block.visible = false
 		return
@@ -615,78 +627,26 @@ func _get_grid_engine_groups(grid) -> Dictionary:
 		grid.set_meta("engine_groups", {})
 	return grid.get_meta("engine_groups")
 
-func _setup_hud() -> void:
-	var canvas := get_node_or_null("CanvasLayer")
-	if canvas == null:
-		canvas = CanvasLayer.new()
-		canvas.name = "CanvasLayer"
-		add_child(canvas)
-	canvas.layer = 20
-
-	# 1. Прицел (белая точка 4x4 по центру экрана)
-	var crosshair := ColorRect.new()
-	mining_ring = MiningRingScript.new()
-	mining_ring.custom_minimum_size = Vector2(48, 48)
-	mining_ring.set_anchors_preset(Control.PRESET_CENTER)
-	mining_ring.offset_left = -24
-	mining_ring.offset_top = -24
-	mining_ring.offset_right = 24
-	mining_ring.offset_bottom = 24
-	canvas.add_child(mining_ring)
-	
-	crosshair.size = Vector2(4, 4)
-	crosshair.color = Color(1, 1, 1, 0.9)
-	crosshair.set_anchors_preset(Control.PRESET_CENTER)
-	crosshair.offset_left = -2
-	crosshair.offset_top = -2
-	crosshair.offset_right = 2
-	crosshair.offset_bottom = 2
-	crosshair.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	canvas.add_child(crosshair)
-
-	# 2. Индикатор режима в левом верхнем углу
-	mode_label = Label.new()
-	mode_label.position = Vector2(20, 20)
-	mode_label.add_theme_font_size_override("font_size", 16)
-	canvas.add_child(mode_label)
-
-	# 3. Всплывающие уведомления по центру сверху
-	status_label = Label.new()
-	status_label.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	status_label.offset_left = -350
-	status_label.offset_right = 350
-	status_label.offset_top = 60
-	status_label.offset_bottom = 100
-	status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	status_label.add_theme_font_size_override("font_size", 18)
-	status_label.add_theme_color_override("font_color", Color(0.95, 0.85, 0.3))
-	canvas.add_child(status_label)
 
 func show_message(text: String, duration: float = 3.0) -> void:
 	print(text)
-	if status_label != null:
-		status_label.text = text
-		status_timer = duration
+	if game_hud != null:
+		game_hud.show_message(text, Color(0.95, 0.95, 0.95), duration)
+	status_timer = duration
 
 func _update_mode_hud() -> void:
-	if mode_label == null:
+	if game_hud == null:
 		return
 	if piloted_ship != null:
-		mode_label.text = "РЕЖИМ: ПИЛОТИРОВАНИЕ (F — выйти, T — разобрать)"
-		mode_label.add_theme_color_override("font_color", Color(0.4, 0.9, 1.0))
+		game_hud.set_mode("РЕЖИМ: ПИЛОТИРОВАНИЕ (F — выйти, T — разобрать)", Color(0.4, 0.9, 1.0))
 	elif is_config_mode:
-		mode_label.text = "РЕЖИМ: НАСТРОЙКА ДВИГАТЕЛЕЙ (ЛКМ по двигателю, TAB — выход)"
-		mode_label.add_theme_color_override("font_color", Color(1.0, 0.7, 0.2))
+		game_hud.set_mode("РЕЖИМ: НАСТРОЙКА ДВИГАТЕЛЕЙ (ЛКМ по двигателю, TAB — выход)", Color(1.0, 0.7, 0.2))
 	elif is_tool_mode:
-		mode_label.text = "РЕЖИМ: МУЛЬТИТУЛ (Зажмите ЛКМ — добыча / демонтаж)"
-		mode_label.add_theme_color_override("font_color", Color(0.2, 0.95, 0.55))
+		game_hud.set_mode("РЕЖИМ: МУЛЬТИТУЛ (Зажмите ЛКМ — добыча / демонтаж)", Color(0.2, 0.95, 0.55))
 	elif is_idle_mode:
-		mode_label.text = "РЕЖИМ: IDLE (F — кокпит/шлюз, 1 — мультитул, 2–6 — стройка)"
-		mode_label.add_theme_color_override("font_color", Color(0.8, 0.85, 0.9))
+		game_hud.set_mode("РЕЖИМ: IDLE (F — кокпит/шлюз, 1 — мультитул, 2–6 — стройка)", Color(0.8, 0.85, 0.9))
 	else:
-		mode_label.text = "РЕЖИМ: СТРОИТЕЛЬСТВО (ЛКМ — поставить, R — поворот, ENTER — запуск)"
-		mode_label.add_theme_color_override("font_color", Color(0.7, 1.0, 0.7))
-
+		game_hud.set_mode("РЕЖИМ: СТРОИТЕЛЬСТВО (ЛКМ — поставить, R — поворот, ENTER — запуск)", Color(0.7, 1.0, 0.7))
 		
 func _on_hotbar_slot_changed(active_id: int) -> void:
 	is_tool_mode = (active_id == Items_db.MULTITOOL)

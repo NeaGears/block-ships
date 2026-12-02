@@ -2,10 +2,10 @@ extends CanvasLayer
 signal slot_changed(active_block_id: int)
 var hovered_bag_item_id: int = -1
 @export var block_mesh_library: MeshLibrary
-var ITEM_DEFS: Dictionary = {}
 var item_icons: Dictionary = {}
 var RECIPES: Array[Dictionary] = []
 var items: Dictionary = {}
+# --- ВНУТРЕННИЙ КЛАСС СЛОТА ДЛЯ DRAG & DROP ---
 # --- ВНУТРЕННИЙ КЛАСС СЛОТА ДЛЯ DRAG & DROP ---
 class DragSlotPanel extends PanelContainer:
 	var inventory: Node
@@ -17,7 +17,12 @@ class DragSlotPanel extends PanelContainer:
 		if item_id == -1:
 			return null
 
-		var def: Dictionary = inventory.ITEM_DEFS.get(item_id, {})
+		var stable_id: StringName = inventory._to_stable_item_id(item_id)
+		if stable_id == &"":
+			return null
+
+		var item_name : String = inventory._get_item_name(stable_id)
+		
 		var preview := PanelContainer.new()
 		preview.custom_minimum_size = Vector2(58, 58)
 
@@ -50,17 +55,18 @@ class DragSlotPanel extends PanelContainer:
 			var icon := ColorRect.new()
 			icon.custom_minimum_size = Vector2(24, 24)
 			icon.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-			icon.color = def.get("color", Color.WHITE)
 			vbox.add_child(icon)
 
 		var lbl := Label.new()
-		lbl.text = def.get("name", "")
+		lbl.text = item_name
 		lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		lbl.add_theme_font_size_override("font_size", 10)
 		vbox.add_child(lbl)
 
 		var holder := Control.new()
+		holder.z_index = 10
 		holder.add_child(preview)
+		preview.z_index = 10
 		preview.position = -preview.custom_minimum_size / 2.0
 		set_drag_preview(holder)
 
@@ -101,24 +107,6 @@ func _ready() -> void:
 	init_inventory()
 
 func init_inventory() -> void:
-	
-	ITEM_DEFS = {
-		Items_db.MULTITOOL: {"name": "Мультитул",    "color": Color(0.2, 0.9, 0.5),   "buildable": false, "is_tool": true},
-		Items_db.HULL:      {"name": "Блок корпуса", "color": Color(0.55, 0.6, 0.65), "buildable": true},
-		Items_db.ENGINE:    {"name": "Двигатель",    "color": Color(0.85, 0.45, 0.2), "buildable": true},
-		Items_db.COCKPIT:   {"name": "Кокпит",       "color": Color(0.25, 0.65, 0.85),"buildable": true},
-		Items_db.WINDOW:    {"name": "Стекло",       "color": Color(0.75, 0.92, 0.98),"buildable": true},
-		Items_db.AIRLOCK:   {"name": "Шлюз",         "color": Color(1.0, 1.0, 1.0),  "buildable": true},
-		Items_db.STONE:     {"name": "Порода",       "color": Color(0.38, 0.35, 0.32),"buildable": false},
-		Items_db.IRON:      {"name": "Железо",       "color": Color(0.65, 0.45, 0.35),"buildable": false},
-		Items_db.GOLD:      {"name": "Золото",       "color": Color(0.65, 0.45, 0.35),"buildable": false},
-		Items_db.GENERATOR: {"name": "Генератор",    "color": Color(0.0, 0.604, 0.141),"buildable": true},
-		Items_db.DRILL:     {"name": "Дрель",        "color": Color(0.0, 0.604, 0.141),"buildable": true},
-		Items_db.BIO_GEL:   {"name": "Био-гель",     "color": Color(0.85, 0.2, 0.55), "buildable": false},
-		Items_db.WIRE:      {"name": "Провод",       "color": Color(0.831, 0.302, 0.1),"buildable": true},
-		Items_db.COOPER:    {"name": "Медь",         "color": Color(0.831, 0.302, 0.0),"buildable": false}
-	}
-	ITEM_DEFS.erase(-1)
 	
 	
 	# 9 слотов хотбара (-1 = пустой слот)
@@ -183,9 +171,11 @@ func init_inventory() -> void:
 	]
 
 	items.clear()
-
-	for runtime_id in ITEM_DEFS.keys():
+	print(items)
+	for runtime_id in items.keys():
+		
 		var stable_id := _to_stable_item_id(runtime_id)
+		print([stable_id, runtime_id])
 		if stable_id != &"":
 			items[stable_id] = 999
 
@@ -198,9 +188,46 @@ func init_inventory() -> void:
 	items[Items_db.BIO_GEL_ID] = 0
 
 	await _bake_mesh_library_icons()
+	debug_fill_all_items()
 	refresh_ui()
 	slot_changed.emit(get_active_item_id())
+	print("== Инвентарь загружен == |", items)
+	print("=== INVENTORY UI DEBUG ===")
+	for stable_id in items.keys():
+		var runtime_id := Items_db.get_runtime_id(stable_id)
+		print(
+			"runtime=", runtime_id,
+			" stable=", stable_id,
+			" stored=", items.get(stable_id, "MISSING"),
+			" displayed=", _get_item_count(runtime_id)
+		)
 	add_to_group("inventory_ui")
+
+# --- ОТЛАДКА: заполнить инвентарь всеми доступными предметами из Items_db ---
+func debug_fill_all_items() -> void:
+	items.clear()
+
+	for runtime_id in Items_db.item_ids_by_runtime_id.keys():
+		var stable_id: StringName = Items_db.get_item_id(int(runtime_id))
+		if stable_id != &"":
+			items[stable_id] = 999
+
+	refresh_ui()
+
+	# Все элементы из ElementLibrary (elements_by_runtime_id)
+	for runtime_id in Items_db.elements_by_runtime_id.keys():
+		print(runtime_id)
+		var stable_id := _to_stable_item_id(runtime_id)
+		print(stable_id)
+		if stable_id != &"":
+			items[stable_id] = 999
+
+	# Кастомные предметы
+	items[Items_db.BIO_GEL_ID] = 999
+
+	refresh_ui()
+	slot_changed.emit(get_active_item_id())
+	print("DEBUG: Инвентарь заполнен всеми предметами из Items_db (количество: 999)")
 
 
 # --- ОБРАБОТКА DRAG & DROP ---
@@ -235,9 +262,16 @@ func get_active_item_id() -> int:
 		return hotbar_mapping[selected_hotbar_slot]
 	return -1
 
+func _is_buildable(runtime_id: int) -> bool:
+	"""Проверяет, можно ли построить блок по его runtime ID через BlockDef"""
+	if runtime_id < 0:
+		return false
+	var def := Items_db.get_def_by_index(runtime_id)
+	return def != null and def.is_buildable
+
 func get_active_block_id() -> int:
 	var id := get_active_item_id()
-	if ITEM_DEFS.has(id) and ITEM_DEFS[id].get("buildable", false):
+	if id != -1 and _is_buildable(id):
 		return id
 	return -1
 
@@ -317,12 +351,27 @@ func consume_item(item_id: Variant, amount: int = 1) -> bool:
 	return true
 	
 func _to_stable_item_id(item_id: Variant) -> StringName:
-	if item_id is StringName:
-		return item_id
-	if item_id is String:
-		return StringName(item_id)
+	print("_to_stable_item_id")
 	if item_id is int:
-		return Items_db.get_item_id(item_id)
+		var stable_id := Items_db.get_item_id(item_id)
+		if stable_id != &"":
+			return stable_id
+
+		var element = Items_db.elements_by_runtime_id.get(item_id)
+		print("element",[element, item_id])
+		if element != null:
+			return StringName("base:" + String(element.id))
+
+		return &""
+
+	if item_id is String or item_id is StringName:
+		var stable_id := String(item_id)
+		if stable_id.is_empty():
+			return &""
+		if not stable_id.contains(":"):
+			stable_id = "base:" + stable_id
+		return StringName(stable_id)
+
 	return &""
 	
 func _get_item_count(runtime_id: int) -> int:
@@ -362,7 +411,7 @@ func _build_hotbar_ui() -> void:
 	root_vbox.offset_left = -300
 	root_vbox.offset_right = 300
 	root_vbox.alignment = BoxContainer.ALIGNMENT_END
-	root_vbox.z_index = 100
+	root_vbox.z_index = 11
 	add_child(root_vbox)
 
 	selected_item_label = Label.new()
@@ -531,17 +580,19 @@ func _create_slot_panel(min_size: Vector2, is_hotbar: bool = false, hotbar_idx: 
 
 
 func refresh_ui() -> void:
-	if hotbar_slots.is_empty() or ITEM_DEFS.is_empty():
+	if hotbar_slots.is_empty():
 		return
 
+	# 1. Выбранный предмет
 	if selected_item_label != null:
 		var active_id := get_active_item_id()
-		if active_id != -1 and ITEM_DEFS.has(active_id):
-			selected_item_label.text = ITEM_DEFS[active_id]["name"]
+		if active_id != -1:
+			var stable_id := _to_stable_item_id(active_id)
+			selected_item_label.text = _get_item_name(stable_id) if stable_id != &"" else "Пусто"
 		else:
 			selected_item_label.text = "Пусто"
 
-	# 1. ОБНОВЛЕНИЕ ХОТБАРА
+	# 2. Хотбар
 	for i in range(9):
 		var slot := hotbar_slots[i] as DragSlotPanel
 		var style := hotbar_styles[i]
@@ -554,35 +605,46 @@ func refresh_ui() -> void:
 		var item_id: int = hotbar_mapping[i] if i < hotbar_mapping.size() else -1
 		slot.item_id = item_id
 
-		if item_id != -1 and ITEM_DEFS.has(item_id):
+		var stable_id := _to_stable_item_id(item_id)
+		var count := _get_item_count(item_id)
+
+		if stable_id != &"" and count > 0:
 			if item_icons.has(item_id) and item_icons[item_id] != null:
 				icon_tex.texture = item_icons[item_id]
 				icon_tex.visible = true
 				icon.visible = false
 			else:
 				icon_tex.visible = false
-				icon.visible = true
-				icon.color = ITEM_DEFS[item_id]["color"]
+				icon.visible = false
 
-			var cnt: int = _get_item_count(item_id)
-			lbl.text = str(i + 1) + ": " + str(cnt)
+			lbl.text = "%d: %d" % [i + 1, count]
 		else:
 			icon_tex.visible = false
 			icon.visible = false
 			lbl.text = str(i + 1)
 
-	# 2. ОБНОВЛЕНИЕ СЕТКИ ТРЮМА (ИНВЕНТАРЯ)
+	# 3. Сетка инвентаря
 	if bag_grid != null:
-		for c in bag_grid.get_children():
-			bag_grid.remove_child(c)
-			c.queue_free()
+		for child in bag_grid.get_children():
+			bag_grid.remove_child(child)
+			child.queue_free()
 
 		hovered_bag_item_id = -1
-		for item_id in ITEM_DEFS.keys():
+
+		# items — единственный источник состава инвентаря.
+		# Сортируем stable ID, чтобы порядок карточек был постоянным.
+		var stable_ids: Array = items.keys()
+		stable_ids.sort()
+
+		for stable_id in stable_ids:
+			var count: int = int(items[stable_id])
+			if count <= 0:
+				continue
+
+			var item_id: int = Items_db.get_runtime_id(stable_id)
 			if item_id == -1:
 				continue
 
-			var cnt: int = _get_item_count(item_id)
 			var card_data := _create_slot_panel(Vector2(95, 86), false, -1)
 			var card := card_data["panel"] as DragSlotPanel
 			var card_style: StyleBoxFlat = card_data["style"]
@@ -592,6 +654,7 @@ func refresh_ui() -> void:
 				hovered_bag_item_id = item_id
 				card_style.border_color = Color(0.4, 0.85, 1.0)
 			)
+
 			card.mouse_exited.connect(func():
 				if hovered_bag_item_id == item_id:
 					hovered_bag_item_id = -1
@@ -600,6 +663,7 @@ func refresh_ui() -> void:
 
 			var icon: ColorRect = card.find_child("Icon", true, false)
 			var icon_tex: TextureRect = card.find_child("IconTex", true, false)
+
 			if item_icons.has(item_id) and item_icons[item_id] != null:
 				icon_tex.texture = item_icons[item_id]
 				icon_tex.custom_minimum_size = Vector2(32, 32)
@@ -609,19 +673,18 @@ func refresh_ui() -> void:
 				icon.visible = false
 			else:
 				icon_tex.visible = false
-				icon.visible = true
-				icon.color = ITEM_DEFS[item_id]["color"]
+				icon.visible = false
 
 			var lbl: Label = card.find_child("Count", true, false)
-			lbl.text = ITEM_DEFS[item_id]["name"] + "\n" + str(cnt)
+			lbl.text = "%s x%d" % [_get_item_name(stable_id), count]
 
 			bag_grid.add_child(card)
 
-	# 3. ОБНОВЛЕНИЕ СПИСКА КРАФТОВ
+	# 4. Список рецептов
 	if craft_list != null:
-		for c in craft_list.get_children():
-			craft_list.remove_child(c)
-			c.queue_free()
+		for child in craft_list.get_children():
+			craft_list.remove_child(child)
+			child.queue_free()
 
 		for idx in range(RECIPES.size()):
 			var recipe: Dictionary = RECIPES[idx]
@@ -629,14 +692,15 @@ func refresh_ui() -> void:
 			var res_amt: int = recipe["result_amount"]
 			var cost: Dictionary = recipe["cost"]
 
-			if res_id == -1 or not ITEM_DEFS.has(res_id):
+			var res_stable_id := _to_stable_item_id(res_id)
+			if res_stable_id == &"":
 				continue
 
 			var row := HBoxContainer.new()
 			row.add_theme_constant_override("separation", 10)
 			craft_list.add_child(row)
 
-			# Иконка результата крафта (3D-модель или цвет)
+			# Иконка результата
 			if item_icons.has(res_id) and item_icons[res_id] != null:
 				var res_tex := TextureRect.new()
 				res_tex.custom_minimum_size = Vector2(32, 32)
@@ -649,20 +713,25 @@ func refresh_ui() -> void:
 				var res_col := ColorRect.new()
 				res_col.custom_minimum_size = Vector2(24, 24)
 				res_col.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-				res_col.color = ITEM_DEFS[res_id]["color"]
 				row.add_child(res_col)
 
+			# Стоимость рецепта
 			var cost_parts: Array[String] = []
+
 			for req_id in cost.keys():
-				var req_def: Dictionary = ITEM_DEFS.get(req_id, {})
-				var req_name: String = req_def.get("name", "???")
-				cost_parts.append(req_name + " x" + str(cost[req_id]))
+				var req_stable_id := _to_stable_item_id(int(req_id))
+				var req_name := _get_item_name(req_stable_id)
+				cost_parts.append("%s x%d" % [req_name, int(cost[req_id])])
 
 			var info_lbl := Label.new()
 			info_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			info_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			info_lbl.add_theme_font_size_override("font_size", 12)
-			info_lbl.text = ITEM_DEFS[res_id]["name"] + " (+" + str(res_amt) + ")\nЦена: " + ", ".join(cost_parts)
+			info_lbl.text = "%s x%d\n%s" % [
+				_get_item_name(res_stable_id),
+				res_amt,
+				", ".join(cost_parts)
+			]
 			row.add_child(info_lbl)
 
 			var btn := Button.new()
@@ -683,6 +752,8 @@ func assign_item_to_hotbar(item_id: int, target_slot: int) -> void:
 	refresh_ui()
 	slot_changed.emit(get_active_item_id())
 	
+	
+
 func _bake_mesh_library_icons() -> void:
 	item_icons.clear()
 
@@ -713,40 +784,56 @@ func _bake_mesh_library_icons() -> void:
 	var mesh_inst := MeshInstance3D.new()
 	vp.add_child(mesh_inst)
 
-	for item_id in ITEM_DEFS.keys():
-		if item_id == -1:
+	# Получаем предметы непосредственно из инвентаря.
+	var runtime_ids: Array = Items_db.item_ids_by_runtime_id.keys()
+	runtime_ids.sort()
+
+	for runtime_id in runtime_ids:
+		var item_id: int = int(runtime_id)
+		var stable_id: StringName = Items_db.get_item_id(item_id)
+
+		if stable_id == &"":
 			continue
 
-		# 1. Проверяем, является ли предмет элементом из ElementLibrary
+		var mesh: Mesh = null
+
+		# 1. Элементы
 		var el: ElementDef = Items_db.elements_by_runtime_id.get(item_id, null)
+
 		if el != null:
 			if el.icon != null:
 				item_icons[item_id] = el.icon
 				continue
-			elif el.mesh == null:
-				# Если не заданы ни своя картинка, ни 3D-меш — генерируем плитку Менделеева
+
+			if el.mesh == null:
 				item_icons[item_id] = await _bake_periodic_tile(el)
 				continue
 
-		# 2. Иначе рендерим 3D-модель (для блоков, мультитула, био-геля)
-		var mesh: Mesh = Items_db.get_item_mesh(item_id, block_mesh_library)
+			mesh = el.mesh
+
+		# 2. Остальные предметы: блоки и специальные предметы
+		else:
+			mesh = Items_db.get_item_mesh(item_id, block_mesh_library)
+
 		if mesh == null:
 			continue
 
+		# Сбрасываем состояние MeshInstance перед следующим предметом.
 		mesh_inst.mesh = mesh
+		mesh_inst.scale = Vector3.ONE
+		mesh_inst.position = Vector3.ZERO
+		mesh_inst.rotation = Vector3.ZERO
+
 		var aabb := mesh.get_aabb()
-		mesh_inst.position = -aabb.get_center()
-		
-		# Автомасштабирование, если сгенерированный предмет больше/меньше стандартного блока 1x1x1
 		var max_dim := maxf(aabb.size.x, maxf(aabb.size.y, aabb.size.z))
+
 		if max_dim > 0.001:
 			var s := 1.0 / max_dim
 			mesh_inst.scale = Vector3(s, s, s)
 			mesh_inst.position = -aabb.get_center() * s
-		else:
-			mesh_inst.scale = Vector3.ONE
 
 		await RenderingServer.frame_post_draw
+
 		var img := vp.get_texture().get_image()
 		item_icons[item_id] = ImageTexture.create_from_image(img)
 
@@ -862,3 +949,18 @@ func load_save_data(data: Dictionary) -> void:
 
 	refresh_ui()
 	slot_changed.emit(get_active_item_id())
+
+func _get_item_name(stable_id: StringName) -> String:
+	var runtime_id: int = Items_db.get_runtime_id(stable_id)
+	if runtime_id == -1:
+		return String(stable_id)
+
+	var block_def = Items_db.get_def_by_index(runtime_id)
+	if block_def != null:
+		return block_def.display_name
+
+	var element_def = Items_db.elements_by_runtime_id.get(runtime_id, null)
+	if element_def != null:
+		return element_def.display_name
+
+	return String(stable_id)

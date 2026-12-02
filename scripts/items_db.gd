@@ -29,6 +29,7 @@ var WIRE: int = -1
 var COOPER: int = -1
 var DRILL: int = -1
 var GOLD: int = -1
+var EXTRACTOR: int = -1
 
 const MULTITOOL: int = -10
 const BIO_GEL: int = -11
@@ -93,7 +94,10 @@ func init_elements() -> void:
 func _register_item_id(item_id: StringName, runtime_id: int) -> void:
 	if item_id == &"":
 		return
-
+	print("%s %s %s",
+	[item_id, runtime_id]
+		
+	)
 	item_ids_by_runtime_id[runtime_id] = item_id
 	runtime_ids_by_item_id[item_id] = runtime_id
 
@@ -188,6 +192,7 @@ func init_from_mesh_library(lib: MeshLibrary) -> void:
 	COOPER    = _resolve_legacy_index(&"cooper", "CooperBlock", lib)
 	DRILL     = _resolve_legacy_index(&"drill", "MiningLaserBlock", lib)
 	GOLD      = _resolve_legacy_index(&"gold", "GoldBlock", lib)
+	EXTRACTOR      = _resolve_legacy_index(&"extractor", "Extractor", lib)
 
 
 # Вспомогательный метод: берёт индекс из BlockDef, а если ты ещё не успел повесить скрипт на блок — ищет по старинке

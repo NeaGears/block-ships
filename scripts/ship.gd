@@ -22,10 +22,9 @@ var _combined_glass_mesh: MeshInstance3D = null
 var _cached_glass_mat: Material = null
 var _cached_cell_size: Vector3 = Vector3.ONE
 
-var power_hud: CanvasLayer
-var power_label: Label
-
 var is_piloted: bool = false
+
+var _power_hud: PowerHUD = null
 
 func set_drill_inventory(inventory: Node) -> void:
 	drill_inventory = inventory
@@ -189,7 +188,6 @@ func setup(ship_grid: GridMap, cells: Array) -> void:
 		cells_map[b["cell"]] = b["index"]
 	power_grid.rebuild_from_cells(cells_map)
 	_update_power_visuals()
-	_ensure_power_hud()
 
 	#print("=== СБОРКА ЗАВЕРШЕНА | Кабина: ", has_cockpit, " | Генераторов: ", power_grid.active_generators.size(), " | Запитано двигателей: ", power_grid.powered_engines.size(), " ===")
 
@@ -245,7 +243,22 @@ func _physics_process(delta: float) -> void:
 	if _impact_cooldown > 0.0:
 		_impact_cooldown -= delta
 
-	_update_power_hud()
+	_find_power_hud()
+	if is_piloted and _power_hud != null and power_grid != null:
+		var total_engines := 0
+		for b_inst in behavior_registry.get_all_behaviors():
+			if b_inst is ThrusterInstance:
+				total_engines += 1
+		_power_hud.update_power(
+			power_grid.power_satisfaction,
+			power_grid.total_production,
+			power_grid.total_demand,
+			power_grid.powered_engines.size(),
+			total_engines
+		)
+		_power_hud.set_hud_visible(true)
+	elif _power_hud != null:
+		_power_hud.set_hud_visible(false)
 
 	var pressed_groups: Array[int] = []
 	if is_piloted:
@@ -333,69 +346,9 @@ func _update_power_visuals() -> void:
 				mesh_inst.material_override = unpowered_mat
 
 
-# --- HUD СТАТУСА ЭНЕРГИИ ---
-func _ensure_power_hud() -> void:
-	if power_hud != null:
-		return
-
-	power_hud = CanvasLayer.new()
-	power_hud.layer = 5
-	power_hud.visible = false
-	add_child(power_hud)
-
-	var panel := PanelContainer.new()
-	panel.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	panel.offset_left = -260
-	panel.offset_right = -16
-	panel.offset_top = 16
-	panel.offset_bottom = 110
-	power_hud.add_child(panel)
-
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.08, 0.1, 0.13, 0.85)
-	style.border_width_left = 2
-	style.border_width_right = 2
-	style.border_width_top = 2
-	style.border_width_bottom = 2
-	style.border_color = Color(0.3, 0.65, 0.85)
-	style.corner_radius_top_left = 6
-	style.corner_radius_top_right = 6
-	style.corner_radius_bottom_left = 6
-	style.corner_radius_bottom_right = 6
-	panel.add_theme_stylebox_override("panel", style)
-
-	var margin := MarginContainer.new()
-	margin.add_theme_constant_override("margin_left", 12)
-	margin.add_theme_constant_override("margin_right", 12)
-	margin.add_theme_constant_override("margin_top", 8)
-	margin.add_theme_constant_override("margin_bottom", 8)
-	panel.add_child(margin)
-
-	power_label = Label.new()
-	power_label.add_theme_font_size_override("font_size", 13)
-	margin.add_child(power_label)
-
-func _update_power_hud() -> void:
-	if power_hud == null:
-		return
-
-	power_hud.visible = is_piloted
-	if not is_piloted or power_grid == null or power_label == null:
-		return
-
-	var eff_pct := int(round(power_grid.power_satisfaction * 100.0))
-	var status_text := "НОРМА" if eff_pct >= 100 else "ПЕРЕГРУЗКА (ОБЕСТОЧЕНО)!"
-
-	var total_engines := 0
-	for b_inst in behavior_registry.get_all_behaviors():
-		if b_inst is ThrusterInstance:
-			total_engines += 1
-
-	power_label.text = (
-		"ЭНЕРГОСЕТЬ: %s (%d%%)\n" % [status_text, eff_pct] +
-		"Выработка: %.0f / Потреб.: %.0f\n" % [power_grid.total_production, power_grid.total_demand] +
-		"Двигателей запитано: %d / %d" % [power_grid.powered_engines.size(), total_engines]
-	)
+func _find_power_hud() -> void:
+	if _power_hud == null:
+		_power_hud = get_tree().get_first_node_in_group("power_hud")
 
 func get_cell_at_world_pos(world_pos: Vector3) -> Vector3i:
 	var local_pos := to_local(world_pos)

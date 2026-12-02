@@ -7,7 +7,7 @@ extends Resource
 @export var max_hp: float = 100.0            # Прочность блока
 @export var is_solid: bool = true            # Скрывает ли соседние грани (false для Window/Wire)
 @export var behavior: BlockBehavior = null   # Модуль поведения (если блок интерактивный)
-
+@export var is_buildable: bool = true            # Признак можно ли поставить
 # Заполняются автоматически при загрузке игры из MeshLibrary и сцены:
 var mesh_lib_index: int = -1
 var mesh: Mesh = null
