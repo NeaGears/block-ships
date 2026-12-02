@@ -7,7 +7,8 @@ extends Node3D
 @onready var config_panel: Panel = $GameHUD/ConfigPanel
 @onready var ghost_block: MeshInstance3D = $GhostBlock
 @onready var inventory_ui = $InventoryUI
-@onready var multitool = $Player/Head/Multitool
+var multitool: MultitoolBehavior
+var multitool_instance: ItemInstance
 @onready var space_director: SpaceDirector = get_node_or_null("SpaceDirector")
 var ship_assembler := ShipAssembler.new()
 var is_tool_mode: bool = false
@@ -243,6 +244,16 @@ func _ready() -> void:
 	
 	if not Items_db.initialize(grid_map.mesh_library):
 		return
+	multitool_instance = Items_db.create_item_instance(Items_db.MULTITOOL_ID)
+
+	if multitool_instance != null:
+		multitool = multitool_instance.behavior as MultitoolBehavior
+
+	if multitool != null:
+		multitool.block_mined.connect(_on_block_mined_by_tool)
+		multitool.progress_updated.connect(_on_multitool_progress_updated)
+	else:
+		push_error("Не удалось создать поведение мультитула")
 	add_child(LoadingScreen.new())
 	add_child(HelpUI.new())
 	if multitool != null:
@@ -311,6 +322,10 @@ func _ready() -> void:
 		vbox.add_child(btn)
 		
 	config_panel.visible = false
+
+func _on_multitool_progress_updated(ratio: float) -> void:
+	if mining_ring != null:
+		mining_ring.progress = ratio
 
 func _input(event: InputEvent) -> void:
 	
@@ -436,7 +451,7 @@ func _process(_delta: float) -> void:
 	if piloted_ship != null or is_config_mode or is_idle_mode or is_tool_mode or (inventory_ui != null and inventory_ui.is_bag_open):
 		ghost_block.visible = false
 		if is_tool_mode and multitool != null and piloted_ship == null:
-			multitool.process_tool(_delta, build_ray)
+			multitool.process_item(_delta, player, build_ray)
 		return
 	if status_timer > 0.0:
 		status_timer -= _delta
@@ -664,7 +679,10 @@ func _on_hotbar_slot_changed(active_id: int) -> void:
 	is_idle_mode = (active_id == -1)
 	
 	if multitool != null:
-		multitool.is_equipped = is_tool_mode
+		if is_tool_mode:
+			multitool.equip(player)
+		else:
+			multitool.unequip()
 		
 	if not is_tool_mode and not is_idle_mode:
 		current_block_index = active_id

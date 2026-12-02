@@ -381,18 +381,8 @@ func consume_item(item_id: Variant, amount: int = 1) -> bool:
 	return true
 	
 func _to_stable_item_id(item_id: Variant) -> StringName:
-	print("_to_stable_item_id")
 	if item_id is int:
-		var stable_id : StringName = Items_db.get_item_id(item_id)
-		if stable_id != &"":
-			return stable_id
-
-		var element = Items_db.elements_by_runtime_id.get(item_id)
-		print("element",[element, item_id])
-		if element != null:
-			return StringName("base:" + String(element.id))
-
-		return &""
+		return Items_db.get_item_id(item_id)
 
 	if item_id is String or item_id is StringName:
 		var stable_id := String(item_id)
@@ -825,25 +815,21 @@ func _bake_mesh_library_icons() -> void:
 		if stable_id == &"":
 			continue
 
-		var mesh: Mesh = null
 
 		# 1. Элементы
-		var el: ElementDef = Items_db.elements_by_runtime_id.get(item_id, null)
+		var definition: Resource = Items_db.get_item_resource_by_id(stable_id)
+		var icon: Texture2D = Items_db.items_registry.get_icon(stable_id)
 
-		if el != null:
-			if el.icon != null:
-				item_icons[item_id] = el.icon
-				continue
+		if icon != null:
+			item_icons[item_id] = icon
+			continue
 
-			if el.mesh == null:
-				item_icons[item_id] = await _bake_periodic_tile(el)
-				continue
+		# Элементы без собственной иконки сохраняют периодическую плитку.
+		if definition is ElementDef and definition.mesh == null:
+			item_icons[item_id] = await _bake_periodic_tile(definition)
+			continue
 
-			mesh = el.mesh
-
-		# 2. Остальные предметы: блоки и специальные предметы
-		else:
-			mesh = Items_db.get_item_mesh_by_id(stable_id)
+		var mesh: Mesh = Items_db.get_item_mesh_by_id(stable_id)
 
 		if mesh == null:
 			continue
@@ -989,9 +975,11 @@ func _get_item_name(stable_id: StringName) -> String:
 	if block_def != null:
 		return block_def.display_name
 
-	var element_def = Items_db.elements_by_runtime_id.get(runtime_id, null)
-	if element_def != null:
-		return element_def.display_name
+	var definition: Resource = Items_db.get_item_resource_by_id(stable_id)
+	if definition != null:
+		var display_name = definition.get("display_name")
+		if display_name != null:
+			return String(display_name)
 
 	return String(stable_id)
 

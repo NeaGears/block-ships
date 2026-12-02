@@ -2,25 +2,28 @@ class_name ItemsRegistry
 extends RefCounted
 
 var definitions: Dictionary = {}
-var generated_meshes: Dictionary = {}
+var generated_meshes: Dictionary = {} # StringName -> Mesh
 
 
-func register(definition: Resource) -> bool:
+func register(definition: Resource, item_id: StringName = &"") -> bool:
 	if definition == null:
 		push_warning("ItemsRegistry: попытка зарегистрировать null definition")
 		return false
 
-	var item_id: StringName = definition.get("id")
-	if item_id == &"":
-		push_warning("ItemsRegistry: у предмета отсутствует ID")
+	var stable_id := item_id
+	if stable_id == &"":
+		stable_id = StringName(definition.get("id"))
+
+	if stable_id == &"":
+		push_warning("ItemsRegistry: у ресурса отсутствует ID")
 		return false
 
-	if definitions.has(item_id):
-		push_warning("ItemsRegistry: повторная регистрация предмета: " + String(item_id))
+	if definitions.has(stable_id):
+		push_warning("ItemsRegistry: повторная регистрация: " + String(stable_id))
 		return false
 
-	definitions[item_id] = definition
-	generated_meshes.erase(item_id)
+	definitions[stable_id] = definition
+	generated_meshes.erase(stable_id)
 	return true
 
 
@@ -31,6 +34,14 @@ func unregister(item_id: StringName) -> void:
 
 func get_definition(item_id: StringName) -> Resource:
 	return definitions.get(item_id, null)
+
+
+func get_icon(item_id: StringName) -> Texture2D:
+	var definition := get_definition(item_id)
+	if definition == null:
+		return null
+
+	return definition.get("icon") as Texture2D
 
 
 func has_item(item_id: StringName) -> bool:
@@ -54,11 +65,10 @@ func generate_mesh(item_id: StringName) -> Mesh:
 	if definition == null:
 		return null
 
-	var mesh: Mesh = definition.get("mesh")
+	var mesh := definition.get("mesh") as Mesh
 
 	if definition is ItemDef and definition.mesh_generator_script != null:
 		var generator = definition.mesh_generator_script.new()
-
 		if generator is ItemMeshGenerator:
 			mesh = generator.generate(definition)
 
@@ -71,17 +81,9 @@ func generate_mesh(item_id: StringName) -> Mesh:
 	return mesh
 
 
-func get_icon(item_id: StringName) -> Texture2D:
-	var definition := get_definition(item_id)
-	if definition == null:
-		return null
-
-	return definition.get("icon")
-
-
 func _create_element_mesh(color: Color) -> ArrayMesh:
-	var arr_mesh := ArrayMesh.new()
-	var st := SurfaceTool.new()
+	var result := ArrayMesh.new()
+	var surface := SurfaceTool.new()
 
 	var capsule := CapsuleMesh.new()
 	capsule.radius = 0.22
@@ -95,9 +97,9 @@ func _create_element_mesh(color: Color) -> ArrayMesh:
 	material.emission = color
 	material.emission_energy_multiplier = 0.4
 
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	st.set_material(material)
-	st.append_from(capsule, 0, Transform3D.IDENTITY)
-	st.commit(arr_mesh)
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	surface.set_material(material)
+	surface.append_from(capsule, 0, Transform3D.IDENTITY)
+	surface.commit(result)
 
-	return arr_mesh
+	return result

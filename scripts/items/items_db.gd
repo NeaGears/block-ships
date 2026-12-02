@@ -67,6 +67,9 @@ func wait_until_initialized() -> void:
 	await initialization_completed
 
 func init_elements() -> void:
+	elements_by_id.clear()
+	elements_by_runtime_id.clear()
+
 	if not ResourceLoader.exists(ELEMENT_LIBRARY_PATH):
 		push_warning("Items_db: не найдена библиотека элементов: " + ELEMENT_LIBRARY_PATH)
 		return
@@ -81,8 +84,10 @@ func init_elements() -> void:
 		var stable_id := StringName("base:" + String(element.id))
 		element.runtime_id = next_id
 
-		if items_registry.register(element):
+		if items_registry.register(element, stable_id):
 			_register_item_id(stable_id, next_id)
+			elements_by_id[element.id] = element
+			elements_by_runtime_id[next_id] = element
 			next_id -= 1
 
 func _register_item_id(item_id: StringName, runtime_id: int) -> void:
@@ -311,7 +316,7 @@ func create_item_instance(
 	amount: int = 1,
 	saved_data: Dictionary = {}
 ) -> ItemInstance:
-	var definition := items_registry.get_definition(item_id)
+	var definition := items_registry.get_definition(item_id) as ItemDef
 	if definition == null:
 		push_warning("Items_db: неизвестный предмет: " + String(item_id))
 		return null
@@ -362,7 +367,7 @@ func use_item(
 	user: Node,
 	target: Node = null
 ) -> Dictionary:
-	var definition := items_registry.get_definition(item_id)
+	var definition := items_registry.get_definition(item_id) as ItemDef
 	if definition == null:
 		return {"success": false, "amount": amount}
 
@@ -415,4 +420,19 @@ func get_item_mesh_by_id(item_id: StringName) -> Mesh:
 	if item_id == &"":
 		return null
 
+	var runtime_id := get_runtime_id(item_id)
+
+	# Блоки: runtime ID совпадает с индексом в MeshLibrary.
+	if runtime_id >= 0:
+		var block_def := get_def_by_index(runtime_id)
+		if block_def != null:
+			return block_def.mesh
+
+	# Элементы и предметы с собственной регистрацией.
 	return items_registry.generate_mesh(item_id)
+	
+func get_item_icon_by_id(item_id: StringName) -> Texture2D:
+	return items_registry.get_icon(item_id)
+	
+func get_item_resource_by_id(item_id: StringName) -> Resource:
+	return items_registry.get_definition(item_id)
