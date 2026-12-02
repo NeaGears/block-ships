@@ -7,6 +7,11 @@ var is_initialized: bool = false
 const BLOCK_LIBRARY_SCENE_PATH := "res://resources/scenes/block_library.tscn"
 const ELEMENT_LIBRARY_PATH := "res://resources/element_library.tres"
 # --- НОВАЯ БАЗА ДАННЫХ ---
+# Постоянные ID предметов <-> временные runtime ID
+var item_ids_by_runtime_id: Dictionary = {} # int -> StringName
+var runtime_ids_by_item_id: Dictionary = {} # StringName -> int
+const MULTITOOL_ID: StringName = &"base:multitool"
+const BIO_GEL_ID: StringName = &"base:bio_gel"
 var defs_by_id: Dictionary = {}      # StringName -> BlockDef
 var defs_by_index: Dictionary = {}   # int (индекс в MeshLibrary) -> BlockDef
 var custom_meshes: Dictionary = {}   # item_id -> Mesh
@@ -72,6 +77,8 @@ func init_elements() -> void:
 		if el == null or el.id == &"":
 			continue
 		el.runtime_id = next_id
+		var stable_id := StringName("base:" + String(el.id))
+		_register_item_id(stable_id, el.runtime_id)
 		next_id -= 1
 
 		elements_by_id[el.id] = el
@@ -82,6 +89,21 @@ func init_elements() -> void:
 			custom_meshes[el.runtime_id] = el.mesh
 		else:
 			custom_meshes[el.runtime_id] = _create_element_capsule_mesh(el.color)
+
+func _register_item_id(item_id: StringName, runtime_id: int) -> void:
+	if item_id == &"":
+		return
+
+	item_ids_by_runtime_id[runtime_id] = item_id
+	runtime_ids_by_item_id[item_id] = runtime_id
+
+
+func get_item_id(runtime_id: int) -> StringName:
+	return item_ids_by_runtime_id.get(runtime_id, &"")
+
+
+func get_runtime_id(item_id: StringName) -> int:
+	return runtime_ids_by_item_id.get(item_id, -1)
 
 
 func get_element_by_id(id: StringName) -> ElementDef:
@@ -130,20 +152,30 @@ func init_from_mesh_library(lib: MeshLibrary) -> void:
 			var def_prop = child.get("def")
 			if def_prop is BlockDef:
 				var def: BlockDef = def_prop
+				
 				var idx := lib.find_item_by_name(child.name)
 				if idx != -1:
 					def.mesh_lib_index = idx
 					def.mesh = lib.get_item_mesh(idx)
 					defs_by_id[def.id] = def
 					defs_by_index[idx] = def
+					
 				else:
 					push_warning("Items_db: узел '%s' есть в сцене, но не найден в MeshLibrary!" % child.name)
 		
 		root.queue_free()
 	else:
 		push_error("Items_db: не найдена сцена библиотеки по пути: " + BLOCK_LIBRARY_SCENE_PATH)
+	
+	item_ids_by_runtime_id.clear()
+	runtime_ids_by_item_id.clear()
 
-	# 2. Автоматически заполняем старые переменные по ID (или по имени в lib, если BlockDef ещё не навешен)
+	for item_id in defs_by_id.keys():
+		var def: BlockDef = defs_by_id[item_id]
+		var stable_id := StringName("base:" + String(item_id))
+		_register_item_id(stable_id, def.mesh_lib_index)
+	
+	 #2. Автоматически заполняем старые переменные по ID (или по имени в lib, если BlockDef ещё не навешен)
 	HULL      = _resolve_legacy_index(&"hull", "StructureBlock", lib)
 	ENGINE    = _resolve_legacy_index(&"engine", "EngineBlock", lib)
 	COCKPIT   = _resolve_legacy_index(&"cockpit", "CockPit", lib)
@@ -187,6 +219,8 @@ func get_block_max_hp(mesh_idx: int) -> float:
 func init_custom_items() -> void:
 	custom_meshes[BIO_GEL] = create_biogel_mesh()
 	custom_meshes[MULTITOOL] = create_multitool_mesh()
+	_register_item_id(MULTITOOL_ID, MULTITOOL)
+	_register_item_id(BIO_GEL_ID, BIO_GEL)
 
 func create_multitool_mesh() -> ArrayMesh:
 	var arr_mesh := ArrayMesh.new()

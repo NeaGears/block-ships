@@ -298,6 +298,26 @@ func _ready() -> void:
 	config_panel.visible = false
 
 func _input(event: InputEvent) -> void:
+	
+	if event is InputEventKey and event.pressed and not event.echo:
+		if event.keycode == KEY_F5:
+			var err: Error = SaveManager.save_game(player, inventory_ui)
+			if err == OK:
+				print("Игра сохранена")
+			else:
+				push_error("Ошибка сохранения: " + error_string(err))
+			get_viewport().set_input_as_handled()
+			return
+
+		if event.keycode == KEY_F9:
+			var err: Error = SaveManager.load_game(player, inventory_ui)
+			if err == OK:
+				print("Игра загружена")
+			else:
+				print("Не удалось загрузить игру: " + error_string(err))
+			get_viewport().set_input_as_handled()
+			return
+	
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F6:
 		_toggle_debug_teleport()
 		get_viewport().set_input_as_handled()

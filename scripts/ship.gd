@@ -410,6 +410,47 @@ func get_cell_at_world_pos(world_pos: Vector3) -> Vector3i:
 
 func has_cell(cell: Vector3i) -> bool:
 	return block_hp.has(cell)
+	
+func get_save_data() -> Dictionary:
+	var saved_blocks: Array[Dictionary] = []
+
+	for block in block_data:
+		var cell: Vector3i = block["cell"]
+		var runtime_id: int = block["index"]
+		var item_id: StringName = Items_db.get_item_id(runtime_id)
+
+		if item_id == &"":
+			continue
+
+		var basis: Basis = block["basis"]
+		var behavior_data: Dictionary = {}
+		var behavior := behavior_registry.get_behavior(cell)
+
+		if behavior != null and behavior.has_method("serialize_state"):
+			behavior_data = behavior.serialize_state()
+
+		saved_blocks.append({
+			"id": String(item_id),
+			"cell": [cell.x, cell.y, cell.z],
+			"basis": [
+				basis.x.x, basis.x.y, basis.x.z,
+				basis.y.x, basis.y.y, basis.y.z,
+				basis.z.x, basis.z.y, basis.z.z
+			],
+			"hp": block_hp.get(cell, Items_db.get_block_max_hp(runtime_id)),
+			"groups": block.get("groups", []).duplicate(),
+			"behavior": behavior_data
+		})
+
+	return {
+		"transform": {
+			"position": [global_position.x, global_position.y, global_position.z],
+			"rotation": [global_rotation.x, global_rotation.y, global_rotation.z]
+		},
+		"linear_velocity": [linear_velocity.x, linear_velocity.y, linear_velocity.z],
+		"angular_velocity": [angular_velocity.x, angular_velocity.y, angular_velocity.z],
+		"blocks": saved_blocks
+	}
 
 # Нанесение урона конкретному блоку корабля. Возвращает true, если блок уничтожен
 func damage_cell(cell: Vector3i, amount: float) -> bool:

@@ -100,23 +100,46 @@ func return_input_to_inventory(inv: Node) -> void:
 
 		
 func serialize_state() -> Dictionary:
+	var saved_output: Dictionary = {}
+	for runtime_id in output_buffer:
+		var item_id: StringName = Items_db.get_item_id(runtime_id)
+		if item_id != &"":
+			saved_output[String(item_id)] = output_buffer[runtime_id]
+
+	var input_item_id := ""
+	if input_block_id != -1:
+		input_item_id = String(Items_db.get_item_id(input_block_id))
+
 	return {
-		"input_block_id": input_block_id,
+		"input_item_id": input_item_id,
 		"input_count": input_count,
-		"output_buffer": output_buffer.duplicate(),
+		"output_buffer": saved_output,
 		"progress": progress,
 		"_elapsed": _elapsed
 	}
 
+
 func deserialize_state(data: Dictionary) -> void:
 	if data.is_empty():
 		return
-	input_block_id = data.get("input_block_id", -1)
-	input_count = data.get("input_count", 0)
-	output_buffer = data.get("output_buffer", {}).duplicate()
-	progress = data.get("progress", 0.0)
-	_elapsed = data.get("_elapsed", 0.0)
-	is_working = (input_block_id != -1 and input_count > 0)
+
+	input_block_id = -1
+	var input_item_id := StringName(data.get("input_item_id", ""))
+	if input_item_id != &"":
+		input_block_id = Items_db.get_runtime_id(input_item_id)
+
+	input_count = int(data.get("input_count", 0))
+	output_buffer.clear()
+
+	var saved_output: Dictionary = data.get("output_buffer", {})
+	for item_id in saved_output:
+		var runtime_id := Items_db.get_runtime_id(StringName(item_id))
+		if runtime_id != -1:
+			output_buffer[runtime_id] = int(saved_output[item_id])
+
+	progress = float(data.get("progress", 0.0))
+	_elapsed = float(data.get("_elapsed", 0.0))
+	is_working = input_block_id != -1 and input_count > 0
 	state_changed.emit()
 
 func on_destroyed() -> void:

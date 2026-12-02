@@ -119,16 +119,7 @@ func init_inventory() -> void:
 		Items_db.COOPER:    {"name": "Медь",         "color": Color(0.831, 0.302, 0.0),"buildable": false}
 	}
 	ITEM_DEFS.erase(-1)
-	# _HONTZA_ Нужно для отладки, убрать перед билдом
-	for block_idx: int in Items_db.defs_by_index.keys():
-		if not ITEM_DEFS.has(block_idx):
-			var bdef: BlockDef = Items_db.defs_by_index[block_idx]
-			var bname: String = bdef.display_name if "display_name" in bdef and bdef.display_name != "" else str(bdef.id).capitalize()
-			ITEM_DEFS[block_idx] = {
-				"name": bname,
-				"color": Color(0.6, 0.65, 0.7),
-				"buildable": true
-			}
+	
 	
 	# 9 слотов хотбара (-1 = пустой слот)
 	hotbar_mapping = [
@@ -191,32 +182,21 @@ func init_inventory() -> void:
 		}
 	]
 
-	items = {
-		Items_db.MULTITOOL: 1,
-		Items_db.HULL: 999,
-		Items_db.ENGINE: 999,
-		Items_db.COCKPIT: 1,
-		Items_db.WINDOW: 999,
-		Items_db.AIRLOCK: 999,
-		Items_db.STONE: 0,
-		Items_db.IRON: 0,
-		Items_db.GENERATOR: 999,
-		Items_db.BIO_GEL: 0,
-		Items_db.DRILL: 999,
-		Items_db.WIRE: 999
-	}
-	for block_idx: int in Items_db.defs_by_index.keys():
-		items[block_idx] = 999
-	# Автоматически регистрируем все элементы из ElementLibrary в ITEM_DEFS:
-	for el: ElementDef in Items_db.elements_by_runtime_id.values():
-		ITEM_DEFS[el.runtime_id] = {
-			"name": el.display_name,
-			"color": el.color,
-			"buildable": false
-	}
-	for el: ElementDef in Items_db.elements_by_runtime_id.values():
-		items[el.runtime_id] = 10
-		
+	items.clear()
+
+	for runtime_id in ITEM_DEFS.keys():
+		var stable_id := _to_stable_item_id(runtime_id)
+		if stable_id != &"":
+			items[stable_id] = 999
+
+	for runtime_id in Items_db.elements_by_runtime_id.keys():
+		var stable_id := _to_stable_item_id(runtime_id)
+		if stable_id != &"":
+			items[stable_id] = 10
+
+	items[Items_db.MULTITOOL_ID] = 1
+	items[Items_db.BIO_GEL_ID] = 0
+
 	await _bake_mesh_library_icons()
 	refresh_ui()
 	slot_changed.emit(get_active_item_id())
@@ -310,19 +290,47 @@ func select_slot(slot_idx: int) -> void:
 	refresh_ui()
 	slot_changed.emit(get_active_item_id())
 
-func add_item(item_id: int, amount: int = 1) -> void:
-	items[item_id] = items.get(item_id, 0) + amount
+func add_item(item_id: Variant, amount: int = 1) -> void:
+	var stable_id := _to_stable_item_id(item_id)
+	if stable_id == &"" or amount <= 0:
+		return
+
+	items[stable_id] = items.get(stable_id, 0) + amount
 	refresh_ui()
 
-func has_item(item_id: int, amount: int = 1) -> bool:
-	return items.get(item_id, 0) >= amount
 
-func consume_item(item_id: int, amount: int = 1) -> bool:
-	if not has_item(item_id, amount):
+func has_item(item_id: Variant, amount: int = 1) -> bool:
+	var stable_id := _to_stable_item_id(item_id)
+	if stable_id == &"":
 		return false
-	items[item_id] -= amount
+
+	return items.get(stable_id, 0) >= amount
+
+
+func consume_item(item_id: Variant, amount: int = 1) -> bool:
+	var stable_id := _to_stable_item_id(item_id)
+	if stable_id == &"" or not has_item(stable_id, amount):
+		return false
+
+	items[stable_id] -= amount
 	refresh_ui()
 	return true
+	
+func _to_stable_item_id(item_id: Variant) -> StringName:
+	if item_id is StringName:
+		return item_id
+	if item_id is String:
+		return StringName(item_id)
+	if item_id is int:
+		return Items_db.get_item_id(item_id)
+	return &""
+	
+func _get_item_count(runtime_id: int) -> int:
+	var stable_id := _to_stable_item_id(runtime_id)
+	if stable_id == &"":
+		return 0
+
+	return items.get(stable_id, 0)
 
 # --- ЛОГИКА КРАФТА ---
 func _can_craft(recipe: Dictionary) -> bool:
@@ -336,15 +344,13 @@ func _craft_recipe(recipe_idx: int) -> void:
 	var recipe: Dictionary = RECIPES[recipe_idx]
 	if not _can_craft(recipe):
 		return
-		
+
 	var cost: Dictionary = recipe["cost"]
 	for req_id in cost.keys():
-		items[req_id] -= cost[req_id]
-		
-	var res_id: int = recipe["result_id"]
-	var res_amt: int = recipe["result_amount"]
-	items[res_id] = items.get(res_id, 0) + res_amt
-	
+		if not consume_item(req_id, cost[req_id]):
+			return
+
+	add_item(recipe["result_id"], recipe["result_amount"])
 	refresh_ui()
 
 # --- ГЕНЕРАЦИЯ ИНТЕРФЕЙСА ---
@@ -558,7 +564,7 @@ func refresh_ui() -> void:
 				icon.visible = true
 				icon.color = ITEM_DEFS[item_id]["color"]
 
-			var cnt: int = items.get(item_id, 0)
+			var cnt: int = _get_item_count(item_id)
 			lbl.text = str(i + 1) + ": " + str(cnt)
 		else:
 			icon_tex.visible = false
@@ -576,7 +582,7 @@ func refresh_ui() -> void:
 			if item_id == -1:
 				continue
 
-			var cnt: int = items.get(item_id, 0)
+			var cnt: int = _get_item_count(item_id)
 			var card_data := _create_slot_panel(Vector2(95, 86), false, -1)
 			var card := card_data["panel"] as DragSlotPanel
 			var card_style: StyleBoxFlat = card_data["style"]
@@ -803,3 +809,56 @@ func _bake_periodic_tile(el: ElementDef) -> Texture2D:
 	var tex := ImageTexture.create_from_image(img)
 	vp.queue_free()
 	return tex
+
+func get_save_data() -> Dictionary:
+	var saved_items: Dictionary = {}
+	for item_id in items.keys():
+		saved_items[String(item_id)] = items[item_id]
+
+	var saved_hotbar: Array[String] = []
+	for runtime_id in hotbar_mapping:
+		if runtime_id == -1:
+			saved_hotbar.append("")
+		else:
+			saved_hotbar.append(String(_to_stable_item_id(runtime_id)))
+
+	return {
+		"items": saved_items,
+		"hotbar": saved_hotbar,
+		"selected_hotbar_slot": selected_hotbar_slot
+	}
+
+
+func load_save_data(data: Dictionary) -> void:
+	items.clear()
+
+	var saved_items: Dictionary = data.get("items", {})
+	for item_id in saved_items:
+		var stable_id := StringName(item_id)
+		var amount: int = int(saved_items[item_id])
+		if amount > 0:
+			items[stable_id] = amount
+
+	hotbar_mapping.clear()
+	var saved_hotbar: Array = data.get("hotbar", [])
+
+	for stable_id in saved_hotbar:
+		if stable_id == "":
+			hotbar_mapping.append(-1)
+		else:
+			hotbar_mapping.append(Items_db.get_runtime_id(StringName(stable_id)))
+
+	while hotbar_mapping.size() < 9:
+		hotbar_mapping.append(-1)
+
+	if hotbar_mapping.size() > 9:
+		hotbar_mapping.resize(9)
+
+	selected_hotbar_slot = clampi(
+		int(data.get("selected_hotbar_slot", 0)),
+		0,
+		8
+	)
+
+	refresh_ui()
+	slot_changed.emit(get_active_item_id())

@@ -55,3 +55,95 @@ static func spawn_capsule(parent_node: Node3D, ship_scene: PackedScene, mesh_lib
 
 	temp_grid.queue_free()
 	return capsule
+
+static func spawn_saved_ship(
+	parent_node: Node3D,
+	ship_scene: PackedScene,
+	mesh_lib: MeshLibrary,
+	save_data: Dictionary
+) -> RigidBody3D:
+	var temp_grid := GridMap.new()
+	temp_grid.mesh_library = mesh_lib
+	temp_grid.cell_size = Vector3.ONE
+
+	var saved_blocks: Array = save_data.get("blocks", [])
+	var saved_hp: Dictionary = {}
+	var restored_cells: Array[Vector3i] = []
+
+	for block in saved_blocks:
+		var item_id := StringName(block.get("id", ""))
+		var runtime_id: int = Items_db.get_runtime_id(item_id)
+
+		if runtime_id == -1:
+			continue
+
+		var cell_data: Array = block.get("cell", [])
+		if cell_data.size() != 3:
+			continue
+
+		var cell := Vector3i(
+			int(cell_data[0]),
+			int(cell_data[1]),
+			int(cell_data[2])
+		)
+
+		var b: Array = block.get("basis", [])
+		if b.size() != 9:
+			continue
+
+		var basis := Basis(
+			Vector3(b[0], b[1], b[2]),
+			Vector3(b[3], b[4], b[5]),
+			Vector3(b[6], b[7], b[8])
+		)
+
+		var orientation := temp_grid.get_orthogonal_index_from_basis(basis)
+		temp_grid.set_cell_item(cell, runtime_id, orientation)
+
+		restored_cells.append(cell)
+		saved_hp[cell] = float(block.get("hp", Items_db.get_block_max_hp(runtime_id)))
+
+	var ship := ship_scene.instantiate() as RigidBody3D
+	if ship == null:
+		temp_grid.free()
+		return null
+
+	var transform_data: Dictionary = save_data.get("transform", {})
+	var pos: Array = transform_data.get("position", [0.0, 0.0, 0.0])
+	var rot: Array = transform_data.get("rotation", [0.0, 0.0, 0.0])
+
+	ship.position = Vector3(pos[0], pos[1], pos[2])
+	ship.rotation = Vector3(rot[0], rot[1], rot[2])
+
+	parent_node.add_child(ship)
+	ship.add_to_group("ships")
+
+	ship.engine_groups_data.clear()
+	ship.saved_behaviors_data.clear()
+
+	for block in saved_blocks:
+		var cell_data: Array = block.get("cell", [])
+		if cell_data.size() != 3:
+			continue
+
+		var cell := Vector3i(cell_data[0], cell_data[1], cell_data[2])
+
+		if not restored_cells.has(cell):
+			continue
+
+		ship.engine_groups_data[cell] = block.get("groups", []).duplicate()
+		ship.saved_behaviors_data[cell] = block.get("behavior", {}).duplicate()
+
+	ship.setup(temp_grid, restored_cells)
+
+	for cell in saved_hp:
+		ship.block_hp[cell] = saved_hp[cell]
+
+	var linear: Array = save_data.get("linear_velocity", [0.0, 0.0, 0.0])
+	var angular: Array = save_data.get("angular_velocity", [0.0, 0.0, 0.0])
+
+	ship.linear_velocity = Vector3(linear[0], linear[1], linear[2])
+	ship.angular_velocity = Vector3(angular[0], angular[1], angular[2])
+
+	temp_grid.free()
+	return ship

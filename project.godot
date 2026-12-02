@@ -20,11 +20,17 @@ config/icon="res://icon.svg"
 Items_db="*uid://darkd60gnclqv"
 EMSound="*uid://dfy3xfr22efgs"
 InputManager="*uid://cnajx78ysapyn"
+SaveManager="*uid://c3trcr4gjsomg"
+_mcp_game_helper="*res://addons/godot_ai/runtime/game_helper.gd"
 
 [display]
 
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
+
+[editor_plugins]
+
+enabled=PackedStringArray("res://addons/godot_ai/plugin.cfg")
 
 [input]
 
