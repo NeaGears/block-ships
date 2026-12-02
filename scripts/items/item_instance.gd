@@ -44,3 +44,15 @@ func deserialize(data: Dictionary) -> void:
 
 	if behavior != null:
 		behavior.deserialize_state(data.get("behavior_state", {}))
+		
+func handle_input(event: InputEvent, user: Node, target: Node = null) -> bool:
+	if definition == null or not definition.is_usable:
+		return false
+
+	if behavior == null:
+		return false
+
+	if not behavior.can_use(user):
+		return false
+
+	return behavior.handle_input(event, user, target)

@@ -3,6 +3,7 @@ signal slot_changed(active_block_id: int)
 var hovered_bag_item_id: int = -1
 @export var block_mesh_library: MeshLibrary
 var item_icons: Dictionary = {}
+var item_instances: Dictionary = {} # StringName -> ItemInstance
 var RECIPES: Array[Dictionary] = []
 var items: Dictionary = {}
 # --- ВНУТРЕННИЙ КЛАСС СЛОТА ДЛЯ DRAG & DROP ---
@@ -349,10 +350,7 @@ func use_item(item_id: Variant, user: Node, target: Node = null) -> bool:
 	if current_amount <= 0:
 		return false
 
-	var instance: ItemInstance = Items_db.create_item_instance(
-		stable_id,
-		current_amount
-	)
+	var instance := _get_item_instance(stable_id, current_amount)
 	if instance == null or instance.behavior == null:
 		return false
 
@@ -845,7 +843,7 @@ func _bake_mesh_library_icons() -> void:
 
 		# 2. Остальные предметы: блоки и специальные предметы
 		else:
-			mesh = Items_db.get_item_mesh(item_id, block_mesh_library)
+			mesh = Items_db.get_item_mesh_by_id(stable_id)
 
 		if mesh == null:
 			continue
@@ -996,3 +994,51 @@ func _get_item_name(stable_id: StringName) -> String:
 		return element_def.display_name
 
 	return String(stable_id)
+
+func _get_item_instance(stable_id: StringName, amount: int) -> ItemInstance:
+	var instance: ItemInstance = item_instances.get(stable_id)
+
+	if instance == null:
+		instance = Items_db.create_item_instance(stable_id, amount)
+		if instance == null:
+			return null
+		item_instances[stable_id] = instance
+
+	instance.amount = amount
+	return instance
+	
+	
+func handle_active_item_input(event: InputEvent, user: Node, target: Node = null) -> bool:
+	var runtime_id := get_active_item_id()
+	var stable_id := _to_stable_item_id(runtime_id)
+
+	if stable_id == &"":
+		return false
+
+	var amount: int = int(items.get(stable_id, 0))
+	if amount <= 0:
+		return false
+
+	var definition: ItemDef = Items_db.get_item_definition(stable_id)
+	if definition == null or not definition.is_usable:
+		return false
+
+	var instance := _get_item_instance(stable_id, amount)
+	if instance == null:
+		return false
+
+	var previous_amount := instance.amount
+	var handled := instance.handle_input(event, user, target)
+
+	if instance.amount != previous_amount:
+		instance.amount = clampi(instance.amount, 0, amount)
+
+		if instance.amount == 0:
+			items.erase(stable_id)
+			item_instances.erase(stable_id)
+		else:
+			items[stable_id] = instance.amount
+
+		refresh_ui()
+
+	return handled

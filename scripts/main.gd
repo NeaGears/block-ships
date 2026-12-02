@@ -353,6 +353,17 @@ func _input(event: InputEvent) -> void:
 	
 	if inventory_ui != null and inventory_ui.get("is_bag_open") == true:
 		return
+		
+	if not is_config_mode and not is_tool_mode and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		build_ray.force_raycast_update()
+
+		var target: Node = null
+		if build_ray.is_colliding():
+			target = build_ray.get_collider() as Node
+
+		if inventory_ui.handle_active_item_input(event, player, target):
+			get_viewport().set_input_as_handled()
+			return
 	
 	# --- Вход / выход из управления кораблем и взаимодействие с блоками (F) ---
 	if event.is_action_pressed(InputManager.INTERACT):

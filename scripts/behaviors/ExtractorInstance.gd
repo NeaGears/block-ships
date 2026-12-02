@@ -133,7 +133,7 @@ func deserialize_state(data: Dictionary) -> void:
 
 	var saved_output: Dictionary = data.get("output_buffer", {})
 	for item_id in saved_output:
-		var runtime_id := Items_db.get_runtime_id(StringName(item_id))
+		var runtime_id : int = Items_db.get_runtime_id(StringName(item_id))
 		if runtime_id != -1:
 			output_buffer[runtime_id] = int(saved_output[item_id])
 

@@ -17,3 +17,4 @@ extends Resource
 @export_group("Behavior")
 @export var behavior_script: Script
 @export var mesh_generator_script: Script
+@export var is_usable: bool = false

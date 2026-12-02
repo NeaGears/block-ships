@@ -135,7 +135,7 @@ static func is_cell_exposed(cell: Vector3i, cells: Dictionary) -> bool:
 static func _is_block_solid(item_id: int) -> bool:
 	if _solid_cache.has(item_id):
 		return _solid_cache[item_id]
-	var def := Items_db.get_def_by_index(item_id)
+	var def : BlockDef = Items_db.get_def_by_index(item_id)
 	var solid: bool = def.is_solid if def != null else true
 	_solid_cache[item_id] = solid
 	return solid
@@ -145,7 +145,13 @@ static func _get_material_for_item(item_id: int, mesh_lib: MeshLibrary) -> Mater
 		return _cached_materials[item_id]
 
 	var mat: Material = null
-	var mesh := Items_db.get_item_mesh(item_id, mesh_lib)
+	var stable_id : StringName = Items_db.get_item_id(item_id)
+	var mesh: Mesh = null
+
+	if stable_id != &"":
+		mesh = Items_db.get_item_mesh_by_id(stable_id)
+	else:
+		mesh = Items_db.get_item_mesh(item_id, mesh_lib)
 	if mesh != null and mesh.get_surface_count() > 0:
 		mat = mesh.surface_get_material(0)
 

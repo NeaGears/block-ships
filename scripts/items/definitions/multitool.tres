@@ -1,6 +1,7 @@
 [gd_resource type="Resource" script_class="ItemDef" format=3 uid="uid://dkhf1lfw623s3"]
 
 [ext_resource type="Script" uid="uid://cbdo8cfd8gf0a" path="res://scripts/items/item_def.gd" id="1_054kj"]
+[ext_resource type="Script" uid="uid://b8cnm832muotp" path="res://scripts/items/definitions/multitool_behavior.gd" id="1_cnovi"]
 [ext_resource type="Script" uid="uid://0jwcidcuforc" path="res://scripts/items/definitions/multitool_mesh_generator.gd" id="1_u076g"]
 
 [resource]
@@ -8,4 +9,6 @@ script = ExtResource("1_054kj")
 id = &"multitool"
 display_name = "Мультитул"
 max_stack = 1
+behavior_script = ExtResource("1_cnovi")
 mesh_generator_script = ExtResource("1_u076g")
+is_usable = true

@@ -67,32 +67,23 @@ func wait_until_initialized() -> void:
 	await initialization_completed
 
 func init_elements() -> void:
-	elements_by_id.clear()
-	elements_by_runtime_id.clear()
-
 	if not ResourceLoader.exists(ELEMENT_LIBRARY_PATH):
 		push_warning("Items_db: не найдена библиотека элементов: " + ELEMENT_LIBRARY_PATH)
 		return
 
 	var lib: ElementLibrary = load(ELEMENT_LIBRARY_PATH)
-	var next_id: int = -100 # Начинаем с -100, чтобы не пересекаться с -10 (Multitool) и MeshLibrary (>= 0)
+	var next_id: int = -100
 
-	for el in lib.elements:
-		if el == null or el.id == &"":
+	for element in lib.elements:
+		if element == null or element.id == &"":
 			continue
-		el.runtime_id = next_id
-		var stable_id := StringName("base:" + String(el.id))
-		_register_item_id(stable_id, el.runtime_id)
-		next_id -= 1
 
-		elements_by_id[el.id] = el
-		elements_by_runtime_id[el.runtime_id] = el
-		if el.icon != null:
-			custom_icons[el.runtime_id] = el.icon
-		elif el.mesh != null:
-			custom_meshes[el.runtime_id] = el.mesh
-		else:
-			custom_meshes[el.runtime_id] = _create_element_capsule_mesh(el.color)
+		var stable_id := StringName("base:" + String(element.id))
+		element.runtime_id = next_id
+
+		if items_registry.register(element):
+			_register_item_id(stable_id, next_id)
+			next_id -= 1
 
 func _register_item_id(item_id: StringName, runtime_id: int) -> void:
 	if item_id == &"":
@@ -221,18 +212,33 @@ func get_block_max_hp(mesh_idx: int) -> float:
 # --- КАСТОМНЫЕ ПРЕДМЕТЫ (оставляем без изменений) ---
 
 func init_custom_items() -> void:
-	custom_meshes[BIO_GEL] = create_biogel_mesh()
-	custom_meshes[MULTITOOL] = create_multitool_mesh()
+	var dir := DirAccess.open("res://resources/items/")
+	if dir == null:
+		push_warning("Items_db: не удалось открыть resources/items/")
+		return
 
-	_register_item_id(MULTITOOL_ID, MULTITOOL)
-	_register_item_id(BIO_GEL_ID, BIO_GEL)
+	dir.list_dir_begin()
+	var file_name := dir.get_next()
+
+	while file_name != "":
+		if not dir.current_is_dir() and file_name.ends_with(".tres"):
+			var path := "res://resources/items/" + file_name
+			var definition := ResourceLoader.load(path) as ItemDef
+
+			if definition != null:
+				_register_custom_item(definition)
+
+		file_name = dir.get_next()
+
+	dir.list_dir_end()
 
 
 func get_item_definition_by_runtime_id(runtime_id: int) -> ItemDef:
 	var item_id := get_item_id(runtime_id)
 	if item_id == &"":
 		return null
-	return items_registry.get_definition(item_id)
+
+	return items_registry.get_definition(item_id) as ItemDef
 
 func create_multitool_mesh() -> ArrayMesh:
 	var arr_mesh := ArrayMesh.new()
@@ -298,7 +304,7 @@ func get_item_mesh(item_id: int, lib: MeshLibrary) -> Mesh:
 	return null
 
 func get_item_definition(item_id: StringName) -> ItemDef:
-	return items_registry.get_definition(item_id)
+	return items_registry.get_definition(item_id) as ItemDef
 
 func create_item_instance(
 	item_id: StringName,
@@ -313,7 +319,6 @@ func create_item_instance(
 	return item_factory.create(definition, amount, saved_data)
 
 func init_item_definitions() -> void:
-	items_registry.definitions.clear()
 
 	var directory := DirAccess.open(ITEM_DEFINITIONS_PATH)
 	if directory == null:
@@ -378,3 +383,36 @@ func use_item(
 		"amount": instance.amount,
 		"state": instance.state.duplicate(true)
 	}
+
+func _register_custom_item(definition: ItemDef) -> void:
+	if definition == null:
+		return
+
+	if not items_registry.register(definition):
+		return
+
+	var runtime_id: int = -1
+
+	match definition.id:
+		MULTITOOL_ID:
+			runtime_id = MULTITOOL
+		BIO_GEL_ID:
+			runtime_id = BIO_GEL
+		_:
+			runtime_id = _get_next_custom_runtime_id()
+
+	_register_item_id(definition.id, runtime_id)
+	
+func _get_next_custom_runtime_id() -> int:
+	var runtime_id := -10000
+
+	while item_ids_by_runtime_id.has(runtime_id):
+		runtime_id -= 1
+
+	return runtime_id
+	
+func get_item_mesh_by_id(item_id: StringName) -> Mesh:
+	if item_id == &"":
+		return null
+
+	return items_registry.generate_mesh(item_id)
