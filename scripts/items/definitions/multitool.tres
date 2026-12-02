@@ -6,7 +6,7 @@
 
 [resource]
 script = ExtResource("1_054kj")
-id = &"multitool"
+id = &"base:multitool"
 display_name = "Мультитул"
 max_stack = 1
 behavior_script = ExtResource("1_cnovi")

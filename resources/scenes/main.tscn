@@ -5,7 +5,6 @@
 [ext_resource type="MeshLibrary" uid="uid://54qm4p76itn5" path="res://Block_Library.meshlib" id="3_muem4"]
 [ext_resource type="Script" uid="uid://cuosi4gcwrqke" path="res://scripts/GridMapBehaviorController.gd" id="4_dp3eg"]
 [ext_resource type="Script" uid="uid://u5d61p1nvrlt" path="res://scripts/player.gd" id="5_0ld40"]
-[ext_resource type="Script" uid="uid://p3k43o0g4rp2" path="res://scripts/multitool.gd" id="6_gqmmt"]
 [ext_resource type="Script" uid="uid://cwgng2psgt5np" path="res://scripts/crosshair.gd" id="7_yc10j"]
 [ext_resource type="Script" uid="uid://dyh2es4puu13q" path="res://scripts/multi_mesh_instance_3d.gd" id="8_jscy8"]
 [ext_resource type="Script" uid="uid://c0qkn5la1dibd" path="res://scripts/asteroid_field.gd" id="9_pm3ni"]
@@ -79,9 +78,6 @@ far = 1000.0
 
 [node name="BuildRay" type="RayCast3D" parent="Player/Head" unique_id=1651515952]
 target_position = Vector3(0, 0, -5)
-
-[node name="Multitool" type="Node3D" parent="Player/Head" unique_id=1339825859]
-script = ExtResource("6_gqmmt")
 
 [node name="WorldEnvironment" type="WorldEnvironment" parent="." unique_id=261504639]
 environment = SubResource("Environment_q4mdq")

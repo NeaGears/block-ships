@@ -172,11 +172,9 @@ func init_inventory() -> void:
 	]
 
 	items.clear()
-	print(items)
 	for runtime_id in items.keys():
 		
 		var stable_id := _to_stable_item_id(runtime_id)
-		print([stable_id, runtime_id])
 		if stable_id != &"":
 			items[stable_id] = 999
 
@@ -192,16 +190,8 @@ func init_inventory() -> void:
 	debug_fill_all_items()
 	refresh_ui()
 	slot_changed.emit(get_active_item_id())
-	print("== Инвентарь загружен == |", items)
-	print("=== INVENTORY UI DEBUG ===")
 	for stable_id in items.keys():
 		var runtime_id: int = Items_db.get_runtime_id(stable_id)
-		print(
-			"runtime=", runtime_id,
-			" stable=", stable_id,
-			" stored=", items.get(stable_id, "MISSING"),
-			" displayed=", _get_item_count(runtime_id)
-		)
 	add_to_group("inventory_ui")
 
 # --- ОТЛАДКА: заполнить инвентарь всеми доступными предметами из Items_db ---
@@ -217,9 +207,7 @@ func debug_fill_all_items() -> void:
 
 	# Все элементы из ElementLibrary (elements_by_runtime_id)
 	for runtime_id in Items_db.elements_by_runtime_id.keys():
-		print(runtime_id)
 		var stable_id := _to_stable_item_id(runtime_id)
-		print(stable_id)
 		if stable_id != &"":
 			items[stable_id] = 999
 
@@ -228,7 +216,6 @@ func debug_fill_all_items() -> void:
 
 	refresh_ui()
 	slot_changed.emit(get_active_item_id())
-	print("DEBUG: Инвентарь заполнен всеми предметами из Items_db (количество: 999)")
 
 
 # --- ОБРАБОТКА DRAG & DROP ---
@@ -995,7 +982,21 @@ func _get_item_instance(stable_id: StringName, amount: int) -> ItemInstance:
 	instance.amount = amount
 	return instance
 	
-	
+func get_item_instance_by_runtime_id(runtime_id: int) -> ItemInstance:
+	var stable_id := _to_stable_item_id(runtime_id)
+	var amount: int = int(items.get(stable_id, 0))
+
+	print("ACTIVE RUNTIME ID: ", runtime_id)
+	print("RESOLVED STABLE ID: ", stable_id)
+	print("ITEM AMOUNT: ", amount)
+	print("REGISTRY HAS ITEM: ", Items_db.items_registry.has_item(stable_id))
+
+	if stable_id == &"" or amount <= 0:
+		return null
+
+	return _get_item_instance(stable_id, amount)
+
+
 func handle_active_item_input(event: InputEvent, user: Node, target: Node = null) -> bool:
 	var runtime_id := get_active_item_id()
 	var stable_id := _to_stable_item_id(runtime_id)

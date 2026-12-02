@@ -244,28 +244,15 @@ func _ready() -> void:
 	
 	if not Items_db.initialize(grid_map.mesh_library):
 		return
-	multitool_instance = Items_db.create_item_instance(Items_db.MULTITOOL_ID)
-
-	if multitool_instance != null:
-		multitool = multitool_instance.behavior as MultitoolBehavior
-
-	if multitool != null:
-		multitool.block_mined.connect(_on_block_mined_by_tool)
-		multitool.progress_updated.connect(_on_multitool_progress_updated)
-	else:
-		push_error("Не удалось создать поведение мультитула")
+			
 	add_child(LoadingScreen.new())
 	add_child(HelpUI.new())
-	if multitool != null:
-		multitool.block_mined.connect(_on_block_mined_by_tool)
-		multitool.progress_updated.connect(func(ratio: float):
-			if mining_ring != null:
-				mining_ring.progress = ratio
-		)
 		
 	
 	if inventory_ui != null:
 		inventory_ui.slot_changed.connect(_on_hotbar_slot_changed)
+	
+	_on_hotbar_slot_changed(inventory_ui.get_active_item_id())
 	
 	# Инициализируем вынесенные UI-классы
 	game_hud = GameHUD.new()
@@ -677,19 +664,35 @@ func _update_mode_hud() -> void:
 func _on_hotbar_slot_changed(active_id: int) -> void:
 	is_tool_mode = (active_id == Items_db.MULTITOOL)
 	is_idle_mode = (active_id == -1)
-	
-	if multitool != null:
-		if is_tool_mode:
-			multitool.equip(player)
-		else:
-			multitool.unequip()
+
+	if is_tool_mode:
+		multitool_instance = inventory_ui.get_item_instance_by_runtime_id(active_id)
+
+		if multitool_instance != null:
+			multitool = multitool_instance.behavior as MultitoolBehavior
+
+		if multitool != null:
+			if not multitool.block_mined.is_connected(_on_block_mined_by_tool):
+				multitool.block_mined.connect(_on_block_mined_by_tool)
+
+			if not multitool.progress_updated.is_connected(_on_multitool_progress_updated):
+				multitool.progress_updated.connect(_on_multitool_progress_updated)
 		
+			multitool.equip(player)
+		print("MULTITOOL INSTANCE: ", multitool_instance)
+		print("MULTITOOL BEHAVIOR: ", multitool_instance.behavior if multitool_instance != null else null)
+	else:
+		if multitool != null:
+			multitool.unequip()
+
 	if not is_tool_mode and not is_idle_mode:
 		current_block_index = active_id
-	
+
 	if inventory_ui != null:
 		_update_ghost_block_visual(inventory_ui.get_active_block_id())
+
 	_update_mode_hud()
+	
 	
 func _on_block_mined_by_tool(target_grid: Node, cell: Vector3i, item_idx: int) -> void:
 	var noise_credits := 6.0 if item_idx in [Items_db.IRON, Items_db.COOPER] else 2.0
@@ -778,17 +781,17 @@ func _calc_block_local_basis(target_grid: GridMap, block_id: int, is_hit_surface
 	
 	
 func _place_block() -> void:
-	if is_idle_mode:
+	if is_idle_mode or inventory_ui == null:
 		return
-	if inventory_ui != null:
-		var active_id: int = inventory_ui.get_active_block_id()
-		if active_id == -1:
-			print("Этот ресурс нельзя поставить как блок!")
-			return
-		if not inventory_ui.has_item(active_id, 1):
-			print("Недостаточно блоков в инвентаре!")
-			return
-		current_block_index = active_id
+
+	var active_id: int = inventory_ui.get_active_block_id()
+	if active_id < 0:
+		return
+
+	if not inventory_ui.has_item(active_id, 1):
+		return
+
+	current_block_index = active_id
 
 	build_ray.force_raycast_update()
 	

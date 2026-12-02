@@ -49,7 +49,9 @@ func initialize(mesh_library: MeshLibrary) -> bool:
 
 	init_from_mesh_library(mesh_library)
 	init_elements()
+	print("start init_custom_items")
 	init_custom_items()
+	print("finish init_custom_items")
 	init_item_definitions()
 
 	is_initialized = true
@@ -217,21 +219,26 @@ func get_block_max_hp(mesh_idx: int) -> float:
 # --- КАСТОМНЫЕ ПРЕДМЕТЫ (оставляем без изменений) ---
 
 func init_custom_items() -> void:
-	var dir := DirAccess.open("res://resources/items/")
+	
+	var dir := DirAccess.open("res://scripts/items/definitions/")
+	print(dir)
 	if dir == null:
 		push_warning("Items_db: не удалось открыть resources/items/")
 		return
 
 	dir.list_dir_begin()
 	var file_name := dir.get_next()
-
+	print("file_name ", file_name)
 	while file_name != "":
+		print("file_name ", file_name)
 		if not dir.current_is_dir() and file_name.ends_with(".tres"):
-			var path := "res://resources/items/" + file_name
+			var path := "res://scripts/items/definitions/" + file_name
 			var definition := ResourceLoader.load(path) as ItemDef
-
+			print("defination ", definition)
 			if definition != null:
 				_register_custom_item(definition)
+		else:
+			print("dir.current_is_dir() = %s file_name.ends_with(.tres) = %s ", not dir.current_is_dir(), file_name.ends_with(".tres"))
 
 		file_name = dir.get_next()
 
@@ -393,9 +400,6 @@ func _register_custom_item(definition: ItemDef) -> void:
 	if definition == null:
 		return
 
-	if not items_registry.register(definition):
-		return
-
 	var runtime_id: int = -1
 
 	match definition.id:
@@ -405,6 +409,11 @@ func _register_custom_item(definition: ItemDef) -> void:
 			runtime_id = BIO_GEL
 		_:
 			runtime_id = _get_next_custom_runtime_id()
+	
+	print("runtime_id = ", runtime_id)
+
+	if not items_registry.has_item(definition.id):
+		items_registry.register(definition)
 
 	_register_item_id(definition.id, runtime_id)
 	

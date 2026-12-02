@@ -19,8 +19,17 @@ func setup(
 
 	if definition.behavior_script != null:
 		behavior = definition.behavior_script.new()
-		if behavior != null:
-			behavior.setup(self)
+		if behavior == null:
+			push_error("ItemInstance: не удалось создать поведение")
+			return
+		if not behavior is ItemBehavior:
+			push_error("ItemInstance: скрипт не наследуется от ItemBehavior: " + definition.behavior_script.resource_path)
+			behavior = null
+			return
+		behavior.setup(self)
+	else:
+		push_warning("ItemInstance: у предмета не назначен behavior_script: " + String(definition.id))
+			
 
 
 func serialize() -> Dictionary:

@@ -44,7 +44,6 @@ func generate_raw_asteroid_data(
 		shape_type = AsteroidShape.TUNNELLED
 	else:
 		shape_type = AsteroidShape.ELONGATED
-	print("[SHAPE ROLL] seed=", seed_val, " roll=", shape_roll, " type=", shape_type)
 	var global_stretch := Vector3.ONE
 
 	if shape_type == AsteroidShape.ELONGATED:

@@ -182,11 +182,10 @@ func _on_template_baked(data: Dictionary) -> void:
 			"is_hive": data["is_hive"],
 			"tier": data["tier"]
 		})
-		print("[POOL SHAPE] ", _template_pool[-1]["shape_type"])
+
 
 	pool_progress.emit(_template_pool.size(), template_pool_size)
-	print("[DEBUG] Baked: ", _template_pool.size(), "/", template_pool_size, " | _next_idx=", _next_template_idx, " | started=", _world_started)
-
+	
 	if not _world_started and _next_template_idx >= template_pool_size:
 		_world_started = true
 		_spawn_starter_asteroid()
@@ -334,11 +333,6 @@ func _spawn_from_pool(sec: Vector3i, pos: Vector3, desired_tier: int, allow_hive
 		var shape_type: int = tpl["shape_type"]
 		shape_counts[shape_type] += 1
 
-	print(
-		"[CANDIDATES] count=", candidates.size(),
-		" shapes=", shape_counts,
-		" chosen=", chosen["shape_type"]
-	)
 	var ast_body := VoxelAsteroid.new()
 	ast_body.name = "Ast_%s_%d_%d" % ["Hive" if chosen["is_hive"] else "Rock", int(pos.x), int(pos.z)]
 	ast_body.position = pos
@@ -347,7 +341,6 @@ func _spawn_from_pool(sec: Vector3i, pos: Vector3, desired_tier: int, allow_hive
 	ast_body.set_meta("asteroid_shape", chosen["shape_type"])
 	ast_body.setup_from_template(chosen["cells"], chosen["mesh"], chosen["shape"], _mesh_lib, _cell_size, chosen["mass"], chosen["com"])
 
-	print("ASTEROID GENERATED: ", chosen["shape_type"])
 		
 	if _loaded_sectors.has(sec):
 		_loaded_sectors[sec].append(ast_body)

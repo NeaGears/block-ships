@@ -36,3 +36,4 @@ func unequip() -> void:
 
 func process_item(_delta: float, _user: Node, _ray: RayCast3D) -> void:
 	pass
+	
