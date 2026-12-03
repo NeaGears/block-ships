@@ -98,13 +98,20 @@ func _mine_asteroid_voxel(target: Node, hit_pos: Vector3, hit_normal: Vector3, i
 
 	var inside_world: Vector3 = hit_pos - hit_normal * 0.1
 	var target_cell: Vector3i = ast_grid.local_to_map(ast_grid.to_local(inside_world))
-	var item_id: int = ast_grid.get_cell_item(target_cell)
+	var item_id: StringName = &""
+	var mesh_index := GridMap.INVALID_CELL_ITEM
+	if ast_grid is VoxelAsteroid:
+		item_id = ast_grid.get_cell_item_id(target_cell)
+	else:
+		mesh_index = ast_grid.get_cell_item(target_cell)
+		if mesh_index != GridMap.INVALID_CELL_ITEM:
+			item_id = Items_db.items_registry.get_item_id_for_mesh_index(mesh_index)
+
+	if item_id == &"":
+		return
 	
 	#print("TARGET CELL: ", target_cell)
 	#print("ITEM ID: ", item_id)
-	#print("CELL EXISTS: ", ast_grid.cells.has(target_cell) if ast_grid is VoxelAsteroid else "NOT VOXEL")
-
-	if item_id == GridMap.INVALID_CELL_ITEM:
 		#print("EMPTY CELL — ABORT")
 		return
 	
@@ -112,20 +119,20 @@ func _mine_asteroid_voxel(target: Node, hit_pos: Vector3, hit_normal: Vector3, i
 	if director == null and structure.get_parent() != null:
 		director = structure.get_parent().get_node_or_null("SpaceDirector")
 
-	var noise_credits: float = 10.0 if item_id in [Items_db.IRON, Items_db.COOPER] else 4.0
+	var noise_credits: float = 10.0 if item_id in [&"base:iron", &"base:cooper"] else 4.0
 
 	if ast_grid is GridMap:
 		MiningService.mine_grid_cell(
 			ast_grid,
 			target_cell,
-			item_id,
+			mesh_index,
 			inv_ui,
 			director,
 			null,
 			noise_credits
 		)
 	elif ast_grid is VoxelAsteroid:
-		ast_grid.set_cell_item(target_cell, GridMap.INVALID_CELL_ITEM)
+		ast_grid.set_cell_item_id(target_cell, &"")
 		if inv_ui != null and inv_ui.has_method("add_item"):
 			inv_ui.add_item(item_id, 1)
 
