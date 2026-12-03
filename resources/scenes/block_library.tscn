@@ -82,9 +82,9 @@ id = &"base:stone"
 display_name = "Камень"
 max_hp = 50.0
 decomposition = {
-&"fe": 1,
-&"si": 2,
-&"soil": 3
+&"base:fe": 1,
+&"base:si": 2,
+&"base:soil": 3
 }
 metadata/_custom_type_script = "uid://cdfainm40tosb"
 
