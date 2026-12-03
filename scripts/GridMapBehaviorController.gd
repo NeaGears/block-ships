@@ -27,11 +27,15 @@ func sync_cell_behavior(cell: Vector3i, is_destroyed: bool = false, saved_state:
 	if behavior_registry.has_behavior(cell):
 		behavior_registry.remove(cell, is_destroyed)
 
-	var mesh_idx := get_cell_item(cell)
-	if mesh_idx == INVALID_CELL_ITEM:
+	var mesh_index := get_cell_item(cell)
+	if mesh_index == INVALID_CELL_ITEM:
 		return
 
-	var def := Items_db.get_def_by_index(mesh_idx)
+	var item_id := Items_db.items_registry.get_item_id_for_mesh_index(mesh_index)
+	if item_id == &"":
+		return
+
+	var def := Items_db.get_def_by_id(item_id)
 	if def != null and def.behavior != null:
 		var local_pos := map_to_local(cell)
 		var basis := get_cell_item_basis(cell)
