@@ -727,15 +727,14 @@ func _mine_voxel_asteroid(
 	if not is_instance_valid(target):
 		return false
 
-	if target.get_cell_item(cell) != mesh_index:
+	var item_id := Items_db.items_registry.get_item_id_for_mesh_index(mesh_index)
+	if item_id == &"" or target.get_cell_item_id(cell) != item_id:
 		return false
 
-	target.set_cell_item(cell, GridMap.INVALID_CELL_ITEM)
+	target.set_cell_item_id(cell, &"")
 
 	if inventory_ui != null:
-		var item_id := Items_db.items_registry.get_item_id_for_mesh_index(mesh_index)
-		if item_id != &"":
-			inventory_ui.add_item(item_id, 1)
+		inventory_ui.add_item(item_id, 1)
 
 	if space_director != null and space_director.has_method("add_threat_credits"):
 		space_director.add_threat_credits(noise_credits)
