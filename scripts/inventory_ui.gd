@@ -807,9 +807,9 @@ func load_save_data(data: Dictionary) -> void:
 
 	var saved_items: Dictionary = data.get("items", {})
 	for item_id in saved_items:
-		var stable_id := StringName(item_id)
+		var stable_id := ItemsRegistry.normalize_id(StringName(item_id))
 		var amount: int = int(saved_items[item_id])
-		if amount > 0:
+		if stable_id != &"" and Items_db.items_registry.has_item(stable_id) and amount > 0:
 			items[stable_id] = amount
 
 	hotbar_mapping.clear()
