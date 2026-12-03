@@ -146,9 +146,9 @@ static func _is_block_solid(item_id: StringName) -> bool:
 static func _get_material_for_item(item_id: StringName, mesh_lib: MeshLibrary) -> Material:
 	if _cached_materials.has(item_id):
 		return _cached_materials[item_id]
-
 	var mat: Material = null
 	var mesh: Mesh = Items_db.get_item_mesh_by_id(item_id)
+	
 	if mesh != null and mesh.get_surface_count() > 0:
 		mat = mesh.surface_get_material(0)
 
@@ -158,6 +158,7 @@ static func _get_material_for_item(item_id: StringName, mesh_lib: MeshLibrary) -
 		mat = fallback
 
 	_cached_materials[item_id] = mat
+
 	return mat
 
 static func build_chunk_buffers(target_cells: Dictionary, all_cells: Dictionary, cell_size: Vector3 = Vector3.ONE) -> Dictionary:

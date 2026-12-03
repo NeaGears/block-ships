@@ -1,0 +1,8 @@
+[gd_resource type="FastNoiseLite" format=3 uid="uid://b7ud8ih3aeof7"]
+
+[resource]
+seed = 13
+frequency = 0.025
+domain_warp_enabled = true
+domain_warp_fractal_octaves = 3
+domain_warp_fractal_lacunarity = 2.0

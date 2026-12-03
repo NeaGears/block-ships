@@ -9,15 +9,14 @@
 [ext_resource type="Script" uid="uid://6crsxhac6uy" path="res://scripts/data/thruster_behavior.gd" id="7_e358p"]
 [ext_resource type="Texture2D" uid="uid://dgf4bajgm05s6" path="res://block_assets/cockpit_tex.png" id="8_v0314"]
 [ext_resource type="Script" uid="uid://bveoa1hakdrg5" path="res://scripts/data/cockpit_behavior.gd" id="9_0qteq"]
-[ext_resource type="Texture2D" uid="uid://5f4xfhwkvq01" path="res://resources/stone_noise.tres" id="10_flulf"]
-[ext_resource type="Texture2D" uid="uid://djkh38q8j8doj" path="res://resources/iron_noise.tres" id="11_kr1rx"]
+[ext_resource type="Gradient" uid="uid://bnby6j2p1unbc" path="res://resources/stone_gradient.tres" id="10_gly0x"]
+[ext_resource type="FastNoiseLite" uid="uid://b7ud8ih3aeof7" path="res://resources/ore_noise.tres" id="10_it1lp"]
+[ext_resource type="Gradient" uid="uid://ejgfmvpjs7ym" path="res://resources/ore_gradient.tres" id="11_a6lwv"]
 [ext_resource type="Texture2D" uid="uid://cbxdg30rqeifm" path="res://block_assets/airlock_tex.png" id="12_w8tuo"]
 [ext_resource type="Script" uid="uid://dkjlk6lo5fb3h" path="res://scripts/data/airlock_behavior.gd" id="13_ve0ir"]
 [ext_resource type="Script" uid="uid://c87cpj1al65kc" path="res://scripts/data/power_behavior.gd" id="14_rut17"]
-[ext_resource type="Texture2D" uid="uid://copa2y18ubo00" path="res://resources/cooper_noise.tres" id="15_wng4e"]
 [ext_resource type="Texture2D" uid="uid://dc201b7vvkgk5" path="res://block_assets/MiningDrill.png" id="16_oocs7"]
 [ext_resource type="Script" uid="uid://0ut8cs8omxax" path="res://scripts/data/drill_behavior.gd" id="17_7cbuf"]
-[ext_resource type="Texture2D" uid="uid://cbunk8bujprbg" path="res://resources/gold_noise.tres" id="18_015uj"]
 [ext_resource type="ArrayMesh" uid="uid://cfk5kkoqm7fyr" path="res://block_assets/cube_6sided_empty.res" id="19_onpe7"]
 [ext_resource type="Script" uid="uid://5jekxi33s4fo" path="res://scripts/data/extractor_behavior.gd" id="20_d4yvp"]
 
@@ -68,13 +67,25 @@ metadata/_custom_type_script = "uid://cdfainm40tosb"
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_jmaxv"]
 
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_7at1b"]
-albedo_texture = ExtResource("10_flulf")
-emission_enabled = true
-emission_texture = ExtResource("10_flulf")
+[sub_resource type="FastNoiseLite" id="FastNoiseLite_a6lwv"]
+seed = 13
+frequency = 0.025
+domain_warp_enabled = true
+domain_warp_fractal_octaves = 3
+domain_warp_fractal_lacunarity = 2.0
+
+[sub_resource type="NoiseTexture2D" id="NoiseTexture2D_0svpt"]
+width = 256
+height = 256
+noise = SubResource("FastNoiseLite_a6lwv")
+color_ramp = ExtResource("10_gly0x")
+seamless = true
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_edkj6"]
+albedo_texture = SubResource("NoiseTexture2D_0svpt")
 
 [sub_resource type="BoxMesh" id="BoxMesh_oi7ai"]
-material = SubResource("StandardMaterial3D_7at1b")
+material = SubResource("StandardMaterial3D_edkj6")
 
 [sub_resource type="Resource" id="Resource_hulpq"]
 script = ExtResource("3_0svpt")
@@ -88,11 +99,28 @@ decomposition = {
 }
 metadata/_custom_type_script = "uid://cdfainm40tosb"
 
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_5k0us"]
-albedo_texture = ExtResource("11_kr1rx")
+[sub_resource type="NoiseTexture2D" id="NoiseTexture2D_8144p"]
+width = 256
+height = 256
+noise = ExtResource("10_it1lp")
+color_ramp = ExtResource("11_a6lwv")
+
+[sub_resource type="NoiseTexture2D" id="NoiseTexture2D_lcrqo"]
+noise = ExtResource("10_it1lp")
+
+[sub_resource type="NoiseTexture2D" id="NoiseTexture2D_iwg0a"]
+noise = ExtResource("10_it1lp")
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_v0314"]
+albedo_texture = SubResource("NoiseTexture2D_8144p")
+metallic = 0.1
+metallic_specular = 0.3
+metallic_texture = SubResource("NoiseTexture2D_lcrqo")
+roughness = 0.9
+roughness_texture = SubResource("NoiseTexture2D_iwg0a")
 
 [sub_resource type="BoxMesh" id="BoxMesh_8f13p"]
-material = SubResource("StandardMaterial3D_5k0us")
+material = SubResource("StandardMaterial3D_v0314")
 
 [sub_resource type="Resource" id="Resource_0ggbb"]
 script = ExtResource("3_0svpt")
@@ -314,13 +342,38 @@ display_name = "Провод"
 max_hp = 25.0
 metadata/_custom_type_script = "uid://cdfainm40tosb"
 
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_jy8pq"]
-albedo_texture = ExtResource("15_wng4e")
-emission_enabled = true
-emission_texture = ExtResource("15_wng4e")
+[sub_resource type="Gradient" id="Gradient_0xws6"]
+offsets = PackedFloat32Array(0, 0.51449275, 1)
+colors = PackedColorArray(0.46666667, 0.46666667, 0.46666667, 1, 0.27058825, 0.27058825, 0.27058825, 1, 0.2784314, 0.4862745, 0.33333334, 1)
+
+[sub_resource type="FastNoiseLite" id="FastNoiseLite_0svpt"]
+seed = 13
+frequency = 0.025
+domain_warp_enabled = true
+domain_warp_fractal_octaves = 3
+domain_warp_fractal_lacunarity = 2.0
+
+[sub_resource type="NoiseTexture2D" id="NoiseTexture2D_edkj6"]
+width = 256
+height = 256
+noise = SubResource("FastNoiseLite_0svpt")
+color_ramp = SubResource("Gradient_0xws6")
+
+[sub_resource type="NoiseTexture2D" id="NoiseTexture2D_a6lwv"]
+noise = ExtResource("10_it1lp")
+
+[sub_resource type="NoiseTexture2D" id="NoiseTexture2D_lnqar"]
+noise = ExtResource("10_it1lp")
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_kekr3"]
+albedo_texture = SubResource("NoiseTexture2D_edkj6")
+metallic = 0.1
+metallic_texture = SubResource("NoiseTexture2D_a6lwv")
+roughness = 0.9
+roughness_texture = SubResource("NoiseTexture2D_lnqar")
 
 [sub_resource type="BoxMesh" id="BoxMesh_a0ceb"]
-material = SubResource("StandardMaterial3D_jy8pq")
+material = SubResource("StandardMaterial3D_kekr3")
 
 [sub_resource type="Resource" id="Resource_dg75v"]
 script = ExtResource("3_0svpt")
@@ -346,13 +399,38 @@ max_hp = 50.0
 behavior = SubResource("Resource_oqyan")
 metadata/_custom_type_script = "uid://cdfainm40tosb"
 
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_i6x2w"]
-albedo_texture = ExtResource("18_015uj")
-emission_enabled = true
-emission_texture = ExtResource("18_015uj")
+[sub_resource type="Gradient" id="Gradient_a6lwv"]
+offsets = PackedFloat32Array(0, 0.51449275, 1)
+colors = PackedColorArray(0.46666667, 0.46666667, 0.46666667, 1, 0.27058825, 0.27058825, 0.27058825, 1, 0.83137256, 0.6862745, 0.21568628, 1)
+
+[sub_resource type="FastNoiseLite" id="FastNoiseLite_rb4wn"]
+seed = 13
+frequency = 0.025
+domain_warp_enabled = true
+domain_warp_fractal_octaves = 3
+domain_warp_fractal_lacunarity = 2.0
+
+[sub_resource type="NoiseTexture2D" id="NoiseTexture2D_0xws6"]
+width = 256
+height = 256
+noise = SubResource("FastNoiseLite_rb4wn")
+color_ramp = SubResource("Gradient_a6lwv")
+
+[sub_resource type="NoiseTexture2D" id="NoiseTexture2D_p2oym"]
+noise = ExtResource("10_it1lp")
+
+[sub_resource type="NoiseTexture2D" id="NoiseTexture2D_p81ck"]
+noise = ExtResource("10_it1lp")
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_0svpt"]
+albedo_texture = SubResource("NoiseTexture2D_0xws6")
+metallic = 0.1
+metallic_texture = SubResource("NoiseTexture2D_p2oym")
+roughness = 0.9
+roughness_texture = SubResource("NoiseTexture2D_p81ck")
 
 [sub_resource type="BoxMesh" id="BoxMesh_l52ss"]
-material = SubResource("StandardMaterial3D_i6x2w")
+material = SubResource("StandardMaterial3D_0svpt")
 
 [sub_resource type="Resource" id="Resource_roqof"]
 script = ExtResource("3_0svpt")
