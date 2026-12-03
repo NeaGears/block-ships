@@ -74,10 +74,6 @@ func init_elements() -> void:
 func get_element_by_id(id: StringName) -> ElementDef:
 	return items_registry.get_definition(id) as ElementDef
 
-func get_element_runtime_id(id: StringName) -> int:
-	var el := get_element_by_id(id)
-	return el.runtime_id if el != null else -1
-
 func _create_element_capsule_mesh(col: Color) -> ArrayMesh:
 	var arr_mesh := ArrayMesh.new()
 	var st := SurfaceTool.new()
@@ -169,7 +165,7 @@ func init_custom_items() -> void:
 			var definition := ResourceLoader.load(path) as ItemDef
 			print("defination ", definition)
 			if definition != null:
-				_register_custom_item(definition)
+				items_registry.register(definition)
 		else:
 			print("dir.current_is_dir() = %s file_name.ends_with(.tres) = %s ", not dir.current_is_dir(), file_name.ends_with(".tres"))
 
