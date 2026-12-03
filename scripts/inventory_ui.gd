@@ -1,6 +1,6 @@
 extends CanvasLayer
-signal slot_changed(active_block_id: int)
-var hovered_bag_item_id: int = -1
+signal slot_changed(active_item_id: StringName)
+var hovered_bag_item_id: StringName = &""
 @export var block_mesh_library: MeshLibrary
 var item_icons: Dictionary = {}
 var item_instances: Dictionary = {} # StringName -> ItemInstance
@@ -12,17 +12,14 @@ class DragSlotPanel extends PanelContainer:
 	var inventory: Node
 	var is_hotbar: bool = false
 	var hotbar_idx: int = -1
-	var item_id: int = -1
+	var item_id: StringName = &""
 
 	func _get_drag_data(_at_position: Vector2) -> Variant:
-		if item_id == -1:
+		if item_id == &"":
 			return null
 
-		var stable_id: StringName = inventory._to_stable_item_id(item_id)
-		if stable_id == &"":
-			return null
-
-		var item_name : String = inventory._get_item_name(stable_id)
+		var stable_id: StringName = item_id
+		var item_name/ : String = inventory._get_item_name(stable_id)
 		
 		var preview := PanelContainer.new()
 		preview.custom_minimum_size = Vector2(58, 58)
@@ -44,7 +41,7 @@ class DragSlotPanel extends PanelContainer:
 		vbox.alignment = BoxContainer.ALIGNMENT_CENTER
 		preview.add_child(vbox)
 
-		var tex: Texture2D = inventory.item_icons.get(item_id, null)
+		var tex: Texture2D = inventory.item_icons.get(stable_id, null)
 		if tex != null:
 			var icon_tex := TextureRect.new()
 			icon_tex.custom_minimum_size = Vector2(32, 32)
@@ -85,7 +82,7 @@ class DragSlotPanel extends PanelContainer:
 
 
 # --- ОСНОВНЫЕ ПЕРЕМЕННЫЕ ---
-var hotbar_mapping: Array[int] = []
+var hotbar_mapping: Array[StringName] = []
 
 var selected_hotbar_slot: int = 0
 var is_bag_open: bool = false
@@ -108,119 +105,36 @@ func _ready() -> void:
 	init_inventory()
 
 func init_inventory() -> void:
-	
-	
-	# 9 слотов хотбара (-1 = пустой слот)
-	hotbar_mapping = [
-		Items_db.MULTITOOL,
-		Items_db.HULL,
-		Items_db.ENGINE,
-		Items_db.COCKPIT,
-		Items_db.WINDOW,
-		Items_db.AIRLOCK,
-		Items_db.STONE,
-		Items_db.IRON,
-		-1
-	]
-
+	hotbar_mapping = [Items_db.MULTITOOL_ID, &"base:hull", &"base:engine", &"base:cockpit", &"base:window", &"base:airlock", &"base:stone", &"base:iron", &""]
 	RECIPES = [
-		{
-			"result_id": Items_db.HULL,
-			"result_amount": 2,
-			"cost": {Items_db.IRON: 1}
-		},
-		{
-			"result_id": Items_db.DRILL,
-			"result_amount": 1,
-			"cost": {Items_db.IRON: 1, Items_db.BIO_GEL: 1}
-		},
-		{
-			"result_id": Items_db.HULL,
-			"result_amount": 1,
-			"cost": {Items_db.STONE: 3}
-		},
-		{
-			"result_id": Items_db.WINDOW,
-			"result_amount": 2,
-			"cost": {Items_db.STONE: 2}
-		},
-		{
-			"result_id": Items_db.AIRLOCK,
-			"result_amount": 1,
-			"cost": {Items_db.IRON: 3, Items_db.WINDOW: 1}
-		},
-		{
-			"result_id": Items_db.ENGINE,
-			"result_amount": 1,
-			"cost": {Items_db.IRON: 4, Items_db.STONE: 2}
-		},
-		{
-			"result_id": Items_db.COCKPIT,
-			"result_amount": 1,
-			"cost": {Items_db.IRON: 6, Items_db.WINDOW: 2}
-		},
-		{
-			"result_id": Items_db.GENERATOR,
-			"result_amount": 1,
-			"cost": {Items_db.IRON: 6, Items_db.COOPER: 4}
-		},
-		{
-			"result_id": Items_db.WIRE,
-			"result_amount": 1,
-			"cost": {Items_db.COOPER: 1, Items_db.HULL: 1}
-		}
+		{"result_id": &"base:hull", "result_amount": 2, "cost": {&"base:iron": 1}},
+		{"result_id": &"base:drill", "result_amount": 1, "cost": {&"base:iron": 1, Items_db.BIO_GEL_ID: 1}},
+		{"result_id": &"base:hull", "result_amount": 1, "cost": {&"base:stone": 3}},
+		{"result_id": &"base:window", "result_amount": 2, "cost": {&"base:stone": 2}},
+		{"result_id": &"base:airlock", "result_amount": 1, "cost": {&"base:iron": 3, &"base:window": 1}},
+		{"result_id": &"base:engine", "result_amount": 1, "cost": {&"base:iron": 4, &"base:stone": 2}},
+		{"result_id": &"base:cockpit", "result_amount": 1, "cost": {&"base:iron": 6, &"base:window": 2}},
+		{"result_id": &"base:generator", "result_amount": 1, "cost": {&"base:iron": 6, &"base:cooper": 4}},
+		{"result_id": &"base:wire", "result_amount": 1, "cost": {&"base:cooper": 1, &"base:hull": 1}}
 	]
-
 	items.clear()
-	for runtime_id in items.keys():
-		
-		var stable_id := _to_stable_item_id(runtime_id)
-		if stable_id != &"":
-			items[stable_id] = 999
-
-	for runtime_id in Items_db.elements_by_runtime_id.keys():
-		var stable_id := _to_stable_item_id(runtime_id)
-		if stable_id != &"":
-			items[stable_id] = 10
-
 	items[Items_db.MULTITOOL_ID] = 1
 	items[Items_db.BIO_GEL_ID] = 0
-
 	await _bake_mesh_library_icons()
 	debug_fill_all_items()
 	refresh_ui()
 	slot_changed.emit(get_active_item_id())
-	for stable_id in items.keys():
-		var runtime_id: int = Items_db.get_runtime_id(stable_id)
-	add_to_group("inventory_ui")
 
-# --- ОТЛАДКА: заполнить инвентарь всеми доступными предметами из Items_db ---
 func debug_fill_all_items() -> void:
 	items.clear()
-
-	for runtime_id in Items_db.item_ids_by_runtime_id.keys():
-		var stable_id: StringName = Items_db.get_item_id(int(runtime_id))
-		if stable_id != &"":
-			items[stable_id] = 999
-
-	refresh_ui()
-
-	# Все элементы из ElementLibrary (elements_by_runtime_id)
-	for runtime_id in Items_db.elements_by_runtime_id.keys():
-		var stable_id := _to_stable_item_id(runtime_id)
-		if stable_id != &"":
-			items[stable_id] = 999
-
-	# Кастомные предметы
-	items[Items_db.BIO_GEL_ID] = 999
-
+	for item_id in Items_db.items_registry.get_all_ids():
+		items[item_id] = 999
 	refresh_ui()
 	slot_changed.emit(get_active_item_id())
 
-
 # --- ОБРАБОТКА DRAG & DROP ---
 func handle_slot_drop(data: Dictionary, to_hotbar: bool, to_hotbar_idx: int) -> void:
-	var dragged_id: int = data["item_id"]
+	var dragged_id: StringName = data["item_id"]
 	var from_hotbar: bool = data["from_hotbar"]
 	var from_idx: int = data["from_hotbar_idx"]
 
@@ -240,28 +154,23 @@ func handle_slot_drop(data: Dictionary, to_hotbar: bool, to_hotbar_idx: int) -> 
 	else:
 		# Перетащили из хотбара обратно в трюм -> освобождаем слот хотбара
 		if from_hotbar and from_idx >= 0 and from_idx < hotbar_mapping.size():
-			hotbar_mapping[from_idx] = -1
+			hotbar_mapping[from_idx] = &""
 
 	refresh_ui()
 	slot_changed.emit(get_active_item_id())
 
-func get_active_item_id() -> int:
+func get_active_item_id() -> StringName:
 	if selected_hotbar_slot >= 0 and selected_hotbar_slot < hotbar_mapping.size():
 		return hotbar_mapping[selected_hotbar_slot]
-	return -1
+	return &""
 
-func _is_buildable(runtime_id: int) -> bool:
-	"""Проверяет, можно ли построить блок по его runtime ID через BlockDef"""
-	if runtime_id < 0:
-		return false
-	var def : BlockDef = Items_db.get_def_by_index(runtime_id)
+func _is_buildable(item_id: StringName) -> bool:
+	var def: BlockDef = Items_db.get_def_by_id(item_id)
 	return def != null and def.is_buildable
 
-func get_active_block_id() -> int:
-	var id := get_active_item_id()
-	if id != -1 and _is_buildable(id):
-		return id
-	return -1
+func get_active_block_id() -> StringName:
+	var item_id := get_active_item_id()
+	return item_id if item_id != &"" and _is_buildable(item_id) else &""
 
 func _input(event: InputEvent) -> void:
 	if HelpUI.is_open or LoadingScreen.is_loading:
@@ -282,7 +191,7 @@ func _input(event: InputEvent) -> void:
 			var target_slot: int = event.physical_keycode - KEY_1
 			if is_bag_open:
 				# Если курсор наведён на карточку в трюме — назначаем её в слот 1-9
-				if hovered_bag_item_id != -1:
+				if hovered_bag_item_id != &"":
 					assign_item_to_hotbar(hovered_bag_item_id, target_slot)
 					get_viewport().set_input_as_handled()
 			else:
@@ -304,7 +213,7 @@ func toggle_bag() -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 		refresh_ui()
 	else:
-		hovered_bag_item_id = -1
+		hovered_bag_item_id = &""
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 func select_slot(slot_idx: int) -> void:
@@ -312,8 +221,8 @@ func select_slot(slot_idx: int) -> void:
 	refresh_ui()
 	slot_changed.emit(get_active_item_id())
 
-func add_item(item_id: Variant, amount: int = 1) -> void:
-	var stable_id := _to_stable_item_id(item_id)
+func add_item(item_id: StringName, amount: int = 1) -> void:
+	var stable_id := ItemsRegistry.normalize_id(item_id)
 	if stable_id == &"" or amount <= 0:
 		return
 
@@ -321,15 +230,15 @@ func add_item(item_id: Variant, amount: int = 1) -> void:
 	refresh_ui()
 
 
-func has_item(item_id: Variant, amount: int = 1) -> bool:
-	var stable_id := _to_stable_item_id(item_id)
+func has_item(item_id: StringName, amount: int = 1) -> bool:
+	var stable_id := ItemsRegistry.normalize_id(item_id)
 	if stable_id == &"":
 		return false
 
 	return items.get(stable_id, 0) >= amount
 
-func use_item(item_id: Variant, user: Node, target: Node = null) -> bool:
-	var stable_id := _to_stable_item_id(item_id)
+func use_item(item_id: StringName, user: Node, target: Node = null) -> bool:
+	var stable_id := ItemsRegistry.normalize_id(item_id)
 	if stable_id == &"":
 		return false
 
@@ -358,8 +267,8 @@ func use_item(item_id: Variant, user: Node, target: Node = null) -> bool:
 
 	return true
 
-func consume_item(item_id: Variant, amount: int = 1) -> bool:
-	var stable_id := _to_stable_item_id(item_id)
+func consume_item(item_id: StringName, amount: int = 1) -> bool:
+	var stable_id := ItemsRegistry.normalize_id(item_id)
 	if stable_id == &"" or not has_item(stable_id, amount):
 		return false
 
@@ -367,26 +276,8 @@ func consume_item(item_id: Variant, amount: int = 1) -> bool:
 	refresh_ui()
 	return true
 	
-func _to_stable_item_id(item_id: Variant) -> StringName:
-	if item_id is int:
-		return Items_db.get_item_id(item_id)
-
-	if item_id is String or item_id is StringName:
-		var stable_id := String(item_id)
-		if stable_id.is_empty():
-			return &""
-		if not stable_id.contains(":"):
-			stable_id = "base:" + stable_id
-		return StringName(stable_id)
-
-	return &""
-	
-func _get_item_count(runtime_id: int) -> int:
-	var stable_id := _to_stable_item_id(runtime_id)
-	if stable_id == &"":
-		return 0
-
-	return items.get(stable_id, 0)
+func _get_item_count(item_id: StringName) -> int:
+	return int(items.get(item_id, 0))
 
 # --- ЛОГИКА КРАФТА ---
 func _can_craft(recipe: Dictionary) -> bool:
@@ -593,9 +484,8 @@ func refresh_ui() -> void:
 	# 1. Выбранный предмет
 	if selected_item_label != null:
 		var active_id := get_active_item_id()
-		if active_id != -1:
-			var stable_id := _to_stable_item_id(active_id)
-			selected_item_label.text = _get_item_name(stable_id) if stable_id != &"" else "Пусто"
+		if active_id != &"":
+			selected_item_label.text = _get_item_name(active_id)
 		else:
 			selected_item_label.text = "Пусто"
 
@@ -609,15 +499,15 @@ func refresh_ui() -> void:
 		var icon_tex: TextureRect = slot.find_child("IconTex", true, false)
 		var lbl: Label = slot.find_child("Count", true, false)
 
-		var item_id: int = hotbar_mapping[i] if i < hotbar_mapping.size() else -1
+		var item_id: StringName = hotbar_mapping[i] if i < hotbar_mapping.size() else &""
 		slot.item_id = item_id
 
-		var stable_id := _to_stable_item_id(item_id)
+		var stable_id := ItemsRegistry.normalize_id(item_id)
 		var count := _get_item_count(item_id)
 
 		if stable_id != &"" and count > 0:
-			if item_icons.has(item_id) and item_icons[item_id] != null:
-				icon_tex.texture = item_icons[item_id]
+			if item_icons.has(stable_id) and item_icons[stable_id] != null:
+				icon_tex.texture = item_icons[stable_id]
 				icon_tex.visible = true
 				icon.visible = false
 			else:
@@ -636,7 +526,7 @@ func refresh_ui() -> void:
 			bag_grid.remove_child(child)
 			child.queue_free()
 
-		hovered_bag_item_id = -1
+		hovered_bag_item_id = &""
 
 		# items — единственный источник состава инвентаря.
 		# Сортируем stable ID, чтобы порядок карточек был постоянным.
@@ -648,9 +538,7 @@ func refresh_ui() -> void:
 			if count <= 0:
 				continue
 
-			var item_id: int = Items_db.get_runtime_id(stable_id)
-			if item_id == -1:
-				continue
+			var item_id: StringName = stable_id
 
 			var card_data := _create_slot_panel(Vector2(95, 86), false, -1)
 			var card := card_data["panel"] as DragSlotPanel
@@ -664,15 +552,15 @@ func refresh_ui() -> void:
 
 			card.mouse_exited.connect(func():
 				if hovered_bag_item_id == item_id:
-					hovered_bag_item_id = -1
+					hovered_bag_item_id = &""
 				card_style.border_color = Color(0.3, 0.35, 0.4)
 			)
 
 			var icon: ColorRect = card.find_child("Icon", true, false)
 			var icon_tex: TextureRect = card.find_child("IconTex", true, false)
 
-			if item_icons.has(item_id) and item_icons[item_id] != null:
-				icon_tex.texture = item_icons[item_id]
+			if item_icons.has(stable_id) and item_icons[stable_id] != null:
+				icon_tex.texture = item_icons[stable_id]
 				icon_tex.custom_minimum_size = Vector2(32, 32)
 				icon_tex.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 				icon_tex.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -695,11 +583,11 @@ func refresh_ui() -> void:
 
 		for idx in range(RECIPES.size()):
 			var recipe: Dictionary = RECIPES[idx]
-			var res_id: int = recipe["result_id"]
+			var res_id: StringName = recipe["result_id"]
 			var res_amt: int = recipe["result_amount"]
 			var cost: Dictionary = recipe["cost"]
 
-			var res_stable_id := _to_stable_item_id(res_id)
+			var res_stable_id := res_id
 			if res_stable_id == &"":
 				continue
 
@@ -708,13 +596,13 @@ func refresh_ui() -> void:
 			craft_list.add_child(row)
 
 			# Иконка результата
-			if item_icons.has(res_id) and item_icons[res_id] != null:
+			if item_icons.has(res_stable_id) and item_icons[res_stable_id] != null:
 				var res_tex := TextureRect.new()
 				res_tex.custom_minimum_size = Vector2(32, 32)
 				res_tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 				res_tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 				res_tex.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-				res_tex.texture = item_icons[res_id]
+				res_tex.texture = item_icons[res_stable_id]
 				row.add_child(res_tex)
 			else:
 				var res_col := ColorRect.new()
@@ -726,7 +614,7 @@ func refresh_ui() -> void:
 			var cost_parts: Array[String] = []
 
 			for req_id in cost.keys():
-				var req_stable_id := _to_stable_item_id(int(req_id))
+				var req_stable_id: StringName = req_id
 				var req_name := _get_item_name(req_stable_id)
 				cost_parts.append("%s x%d" % [req_name, int(cost[req_id])])
 
@@ -748,7 +636,7 @@ func refresh_ui() -> void:
 			btn.pressed.connect(_craft_recipe.bind(idx))
 			row.add_child(btn)
 
-func assign_item_to_hotbar(item_id: int, target_slot: int) -> void:
+func assign_item_to_hotbar(item_id: StringName, target_slot: int) -> void:
 	if target_slot < 0 or target_slot >= hotbar_mapping.size():
 		return
 	# Если этот предмет уже есть в другом слоте хотбара — меняем их местами
@@ -792,12 +680,10 @@ func _bake_mesh_library_icons() -> void:
 	vp.add_child(mesh_inst)
 
 	# Получаем предметы непосредственно из инвентаря.
-	var runtime_ids: Array = Items_db.item_ids_by_runtime_id.keys()
-	runtime_ids.sort()
+	var stable_ids: Array[StringName] = Items_db.items_registry.get_all_ids()
 
-	for runtime_id in runtime_ids:
-		var item_id: int = int(runtime_id)
-		var stable_id: StringName = Items_db.get_item_id(item_id)
+	for stable_id in stable_ids:
+		var item_id: StringName = stable_id
 
 		if stable_id == &"":
 			continue
@@ -808,12 +694,12 @@ func _bake_mesh_library_icons() -> void:
 		var icon: Texture2D = Items_db.items_registry.get_icon(stable_id)
 
 		if icon != null:
-			item_icons[item_id] = icon
+			item_icons[stable_id] = icon
 			continue
 
 		# Элементы без собственной иконки сохраняют периодическую плитку.
 		if definition is ElementDef and definition.mesh == null:
-			item_icons[item_id] = await _bake_periodic_tile(definition)
+			item_icons[stable_id] = await _bake_periodic_tile(definition)
 			continue
 
 		var mesh: Mesh = Items_db.get_item_mesh_by_id(stable_id)
@@ -838,7 +724,7 @@ func _bake_mesh_library_icons() -> void:
 		await RenderingServer.frame_post_draw
 
 		var img := vp.get_texture().get_image()
-		item_icons[item_id] = ImageTexture.create_from_image(img)
+		item_icons[stable_id] = ImageTexture.create_from_image(img)
 
 	vp.queue_free()
 
@@ -906,11 +792,8 @@ func get_save_data() -> Dictionary:
 		saved_items[String(item_id)] = items[item_id]
 
 	var saved_hotbar: Array[String] = []
-	for runtime_id in hotbar_mapping:
-		if runtime_id == -1:
-			saved_hotbar.append("")
-		else:
-			saved_hotbar.append(String(_to_stable_item_id(runtime_id)))
+	for item_id in hotbar_mapping:
+		saved_hotbar.append(String(item_id))
 
 	return {
 		"items": saved_items,
@@ -934,12 +817,13 @@ func load_save_data(data: Dictionary) -> void:
 
 	for stable_id in saved_hotbar:
 		if stable_id == "":
-			hotbar_mapping.append(-1)
+			hotbar_mapping.append(&"")
 		else:
-			hotbar_mapping.append(Items_db.get_runtime_id(StringName(stable_id)))
+			var item_id := ItemsRegistry.normalize_id(StringName(stable_id))
+			hotbar_mapping.append(item_id if Items_db.items_registry.has_item(item_id) else &"")
 
 	while hotbar_mapping.size() < 9:
-		hotbar_mapping.append(-1)
+		hotbar_mapping.append(&"")
 
 	if hotbar_mapping.size() > 9:
 		hotbar_mapping.resize(9)
@@ -954,20 +838,14 @@ func load_save_data(data: Dictionary) -> void:
 	slot_changed.emit(get_active_item_id())
 
 func _get_item_name(stable_id: StringName) -> String:
-	var runtime_id: int = Items_db.get_runtime_id(stable_id)
-	if runtime_id == -1:
-		return String(stable_id)
-
-	var block_def = Items_db.get_def_by_index(runtime_id)
+	var block_def := Items_db.get_def_by_id(stable_id)
 	if block_def != null:
 		return block_def.display_name
-
 	var definition: Resource = Items_db.get_item_resource_by_id(stable_id)
 	if definition != null:
 		var display_name = definition.get("display_name")
 		if display_name != null:
 			return String(display_name)
-
 	return String(stable_id)
 
 func _get_item_instance(stable_id: StringName, amount: int) -> ItemInstance:
@@ -982,24 +860,16 @@ func _get_item_instance(stable_id: StringName, amount: int) -> ItemInstance:
 	instance.amount = amount
 	return instance
 	
-func get_item_instance_by_runtime_id(runtime_id: int) -> ItemInstance:
-	var stable_id := _to_stable_item_id(runtime_id)
+func get_item_instance_by_id(item_id: StringName) -> ItemInstance:
+	var stable_id := ItemsRegistry.normalize_id(item_id)
 	var amount: int = int(items.get(stable_id, 0))
-
-	print("ACTIVE RUNTIME ID: ", runtime_id)
-	print("RESOLVED STABLE ID: ", stable_id)
-	print("ITEM AMOUNT: ", amount)
-	print("REGISTRY HAS ITEM: ", Items_db.items_registry.has_item(stable_id))
-
 	if stable_id == &"" or amount <= 0:
 		return null
-
 	return _get_item_instance(stable_id, amount)
 
 
 func handle_active_item_input(event: InputEvent, user: Node, target: Node = null) -> bool:
-	var runtime_id := get_active_item_id()
-	var stable_id := _to_stable_item_id(runtime_id)
+	var stable_id := get_active_item_id()
 
 	if stable_id == &"":
 		return false
