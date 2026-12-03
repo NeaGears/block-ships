@@ -8,4 +8,3 @@ extends Resource
 @export var color: Color = Color.WHITE
 @export var icon: Texture2D                 # Если задана своя картинка — возьмётся она
 @export var mesh: Mesh
-
