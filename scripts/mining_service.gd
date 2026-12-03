@@ -5,7 +5,7 @@ extends RefCounted
 static func mine_grid_cell(
 	target_grid: Node,
 	cell: Vector3i,
-	item_id: int,
+	mesh_index: int,
 	inventory: Node,
 	space_director: Node,
 	primary_grid: GridMap,
@@ -19,7 +19,7 @@ static func mine_grid_cell(
 	if not is_instance_valid(target_grid):
 		return false
 
-	if target_grid.get_cell_item(cell) != item_id:
+	if target_grid.get_cell_item(cell) != mesh_index:
 		return false
 
 	target_grid.set_cell_item(cell, GridMap.INVALID_CELL_ITEM)
@@ -27,7 +27,7 @@ static func mine_grid_cell(
 	if target_grid.has_method("sync_cell_behavior"):
 		target_grid.sync_cell_behavior(cell, true)
 
-	var stable_item_id := Items_db.items_registry.get_item_id_for_mesh_index(item_id)
+	var stable_item_id := Items_db.items_registry.get_item_id_for_mesh_index(mesh_index)
 	if inventory != null and inventory.has_method("add_item") and stable_item_id != &"":
 		inventory.add_item(stable_item_id, 1)
 
