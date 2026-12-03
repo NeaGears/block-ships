@@ -1,7 +1,7 @@
 class_name OreData
 extends Resource
 
-@export var block_name: String = ""                 # Имя переменной в Items_db (например, "IRON", "COOPER", "TITANIUM")
+@export var item_id: StringName = &""             # Static ID блока руды
 @export_range(0.01, 1.0) var density: float = 0.15  # Базовая плотность жилы
 @export var noise_frequency: float = 0.12           # Размер жил (меньше = крупнее жилы)
 @export var depth_bonus_weight: float = 0.25        # Насколько чаще встречается в центре астероида
