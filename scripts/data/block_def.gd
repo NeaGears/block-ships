@@ -1,7 +1,7 @@
 class_name BlockDef
 extends Resource
 
-@export var id: StringName = &""             # Уникальный строковый ID: &"hull", &"engine", &"airlock"
+@export var id: StringName = &""             # Канонический Static ID: &"base:hull", &"base:engine"
 @export var display_name: String = ""        # Имя для UI / подсказок
 @export var mass: float = 10.0               # Масса блока
 @export var max_hp: float = 100.0            # Прочность блока
