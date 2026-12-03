@@ -91,7 +91,7 @@ func init_elements() -> void:
 		if element == null or element.id == &"":
 			continue
 
-		var stable_id := StringName("base:" + String(element.id))
+		var stable_id := ItemsRegistry.normalize_id(element.id)
 		element.runtime_id = next_id
 
 		if items_registry.register(element, stable_id):
