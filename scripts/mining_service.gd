@@ -27,8 +27,9 @@ static func mine_grid_cell(
 	if target_grid.has_method("sync_cell_behavior"):
 		target_grid.sync_cell_behavior(cell, true)
 
-	if inventory != null and inventory.has_method("add_item"):
-		inventory.add_item(item_id, 1)
+	var stable_item_id := Items_db.items_registry.get_item_id_for_mesh_index(item_id)
+	if inventory != null and inventory.has_method("add_item") and stable_item_id != &"":
+		inventory.add_item(stable_item_id, 1)
 
 	var ast_body := target_grid.get_parent() as Node3D
 	if ast_body != null and ast_body.is_in_group("asteroids"):
