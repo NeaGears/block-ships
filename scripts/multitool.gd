@@ -25,21 +25,21 @@ var current_damage: float = 0.0
 var last_target_key: String = "" # Уникальный ключ цели (сетка + координаты или ID врага)
 
 # Базовая прочность блоков (сколько "хитов" нужно снять мультитулом)
-func get_block_hardness(item_id: int) -> float:
+func get_block_hardness(item_id: StringName) -> float:
 	match item_id:
-		Items_db.WIRE:      return 10.0  # 0.4 сек при power = 25
-		Items_db.WINDOW:    return 15.0  # 0.6 сек
-		Items_db.STONE:     return 25.0  # 1.0 сек
-		Items_db.HULL:      return 35.0  # 1.4 сек
-		Items_db.AIRLOCK:   return 40.0  # 1.6 сек
-		Items_db.GENERATOR: return 45.0  # 1.8 сек
-		Items_db.ENGINE:    return 50.0  # 2.0 сек
-		Items_db.IRON:      return 60.0  # 2.4 сек (руда копается дольше камня)
-		Items_db.COOPER:    return 75.0  # 3.0 сек (редкая руда ещё прочнее)
-		Items_db.COCKPIT:   return 80.0  # 3.2 сек
+		&"base:wire":      return 10.0
+		&"base:window":    return 15.0
+		&"base:stone":     return 25.0
+		&"base:hull":      return 35.0
+		&"base:airlock":   return 40.0
+		&"base:generator": return 45.0
+		&"base:engine":    return 50.0
+		&"base:iron":      return 60.0
+		&"base:cooper":    return 75.0
+		&"base:cockpit":   return 80.0
 		_:                  return 25.0
 
-signal block_mined(target_grid, cell: Vector3i, item_id: int) # Убрали : GridMap
+signal block_mined(target_grid, cell: Vector3i, item_id: StringName) # Убрали : GridMap
 
 signal progress_updated(ratio: float)
 
@@ -148,9 +148,10 @@ func process_tool(delta: float, build_ray: RayCast3D) -> void:
 			var hit_normal: Vector3 = build_ray.get_collision_normal()
 			var hit_world: Vector3 = hit_pos - hit_normal * 0.1
 			var cell: Vector3i = target_grid.local_to_map(target_grid.to_local(hit_world))
-			var item_id: int = target_grid.get_cell_item(cell)
+			var mesh_index: int = target_grid.get_cell_item(cell)
+			var item_id: StringName = Items_db.items_registry.get_item_id_for_mesh_index(mesh_index)
 
-			if item_id != GridMap.INVALID_CELL_ITEM:
+			if item_id != &"":
 				_update_beam(muzzle_point.global_position, hit_pos)
 
 				if target_grid != current_target_grid or cell != current_target_cell:
