@@ -216,7 +216,7 @@ func _refresh() -> void:
 		child.queue_free()
 
 	for item_id in Items_db.items_registry.get_all_ids():
-		var block_def: BlockDef = Items_db.get_block_definition(item_id)
+		var block_def: BlockDef = Items_db.get_def_by_id(item_id)
 		if block_def == null or block_def.decomposition.is_empty():
 			continue
 
