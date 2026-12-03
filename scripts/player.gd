@@ -1,6 +1,7 @@
 extends CharacterBody3D
 
 @export var speed := 7.0
+@export var boost_multiplier := 2.0 # Множитель скорости при форсаже
 @export var mouse_sensitivity := 0.0025
 @export var roll_speed := 2.2 # Скорость вращения крена на Q и E
 @export var damping := 4.0    # Плавное торможение (инерционные гасители скафандра)
@@ -112,8 +113,13 @@ func _physics_process(delta: float) -> void:
 	if input_vec.length() > 1.0:
 		input_vec = input_vec.normalized()
 
-	# 3. Переводим локальный ввод в направление взгляда в 3D-пространстве
-	var target_velocity: Vector3 = (transform.basis * input_vec) * speed
+	# 3. Форсаж игрока на Shift
+	var movement_speed := speed
+	if Input.is_action_pressed("boost"):
+		movement_speed *= boost_multiplier
+
+	# Переводим локальный ввод в направление взгляда в 3D-пространстве
+	var target_velocity: Vector3 = (transform.basis * input_vec) * movement_speed
 	
 	# Плавный разгон и торможение в невесомости
 	velocity = velocity.lerp(target_velocity, damping * delta)
