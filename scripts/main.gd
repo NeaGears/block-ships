@@ -16,7 +16,8 @@ const MiningRingScript = preload("res://scripts/mining_ring.gd")
 var mining_ring: Control
 # --- Настройки ---
 @export var ship_scene: PackedScene
-var current_block_index: int = 0
+var current_block_index: int = GridMap.INVALID_CELL_ITEM
+var current_block_id: StringName = &""
 var current_rotation: int = 0
 var inventory: Dictionary = {
 	0: 0, # Структурный блок
@@ -40,23 +41,28 @@ var game_hud: GameHUD = null
 var _ghost_overlay_mat: StandardMaterial3D
 var _debug_teleport_layer: CanvasLayer
 var _debug_teleport_input: LineEdit
-var _last_ghost_block_id: int = -999
+var _last_ghost_block_id: StringName = &""
 
 
 
-func _update_ghost_block_visual(block_id: int) -> void:
+func _update_ghost_block_visual(block_id: StringName) -> void:
 	if ghost_block == null or grid_map == null or grid_map.mesh_library == null:
 		return
 
-	if block_id < 0:
+	if block_id == &"":
 		ghost_block.visible = false
 		ghost_block.mesh = null
 		ghost_block.material_overlay = null
-		_last_ghost_block_id = -999
+		_last_ghost_block_id = &""
+		return
+
+	var mesh_index := Items_db.items_registry.get_mesh_index(block_id)
+	if mesh_index < 0:
+		ghost_block.visible = false
 		return
 
 	if _last_ghost_block_id != block_id:
-		var item_mesh := grid_map.mesh_library.get_item_mesh(block_id)
+		var item_mesh := grid_map.mesh_library.get_item_mesh(mesh_index)
 		if item_mesh != null:
 			ghost_block.mesh = item_mesh
 			ghost_block.material_override = null
@@ -64,13 +70,13 @@ func _update_ghost_block_visual(block_id: int) -> void:
 		else:
 			ghost_block.visible = false
 			ghost_block.mesh = null
-			_last_ghost_block_id = -999
+			_last_ghost_block_id = &""
 			return
 
 	_update_ghost_overlay_color(block_id)
 
-func _update_ghost_overlay_color(block_id: int) -> void:
-	if ghost_block == null or block_id < 0 or inventory_ui == null:
+func _update_ghost_overlay_color(block_id: StringName) -> void:
+	if ghost_block == null or block_id == &"" or inventory_ui == null:
 		return
 
 	if _ghost_overlay_mat == null:
@@ -99,7 +105,7 @@ func _launch_ship() -> void:
 	var inside_block_world: Vector3 = hit_pos - hit_normal * 0.1
 	var target_cell: Vector3i = target_grid.local_to_map(target_grid.to_local(inside_block_world))
 
-	if target_grid.get_cell_item(target_cell) != Items_db.COCKPIT:
+	if Items_db.items_registry.get_item_id_for_mesh_index(target_grid.get_cell_item(target_cell)) != &"base:cockpit":
 		print("Сборка возможна только при наведении на блок кокпита!")
 		return
 
@@ -448,9 +454,9 @@ func _process(_delta: float) -> void:
 		
 	build_ray.force_raycast_update()
 	# Проверяем, выбран ли вообще устанавливаемый блок (get_active_block_id вернёт -1 для руды, пустого слота и т.д.)
-	var active_block_id: int = inventory_ui.get_active_block_id() if inventory_ui != null else -1
-	if active_block_id < 0:
-		_update_ghost_block_visual(-1)
+	var active_block_id: StringName = inventory_ui.get_active_block_id() if inventory_ui != null else &""
+	if active_block_id == &"":
+		_update_ghost_block_visual(&"")
 		return
 
 	_update_ghost_block_visual(active_block_id)
@@ -476,8 +482,9 @@ func _process(_delta: float) -> void:
 		grid_pos = target_grid.local_to_map(target_grid.to_local(target_world))
 
 	var lib_item_basis := Basis.IDENTITY
-	if target_grid.mesh_library != null and active_block_id >= 0:
-		lib_item_basis = target_grid.mesh_library.get_item_mesh_transform(active_block_id).basis
+	var mesh_index := Items_db.items_registry.get_mesh_index(active_block_id)
+	if target_grid.mesh_library != null and mesh_index >= 0:
+		lib_item_basis = target_grid.mesh_library.get_item_mesh_transform(mesh_index).basis
 
 	var cell_basis: Basis = _calc_block_local_basis(target_grid, active_block_id, is_hit_surface, local_normal)
 
@@ -502,7 +509,7 @@ func _try_select_engine() -> void:
 		var hit_world = hit_pos - hit_normal * 0.1
 		var grid_pos = target_grid.local_to_map(target_grid.to_local(hit_world))
 		
-		if target_grid.get_cell_item(grid_pos) == Items_db.ENGINE:
+		if Items_db.items_registry.get_item_id_for_mesh_index(target_grid.get_cell_item(grid_pos)) == &"base:engine":
 			selected_engine_grid = target_grid
 			selected_engine_pos = grid_pos
 			has_selected_engine = true
@@ -661,12 +668,12 @@ func _update_mode_hud() -> void:
 	else:
 		game_hud.set_mode("РЕЖИМ: СТРОИТЕЛЬСТВО (ЛКМ — поставить, R — поворот, ENTER — запуск)", Color(0.7, 1.0, 0.7))
 		
-func _on_hotbar_slot_changed(active_id: int) -> void:
-	is_tool_mode = (active_id == Items_db.MULTITOOL)
-	is_idle_mode = (active_id == -1)
+func _on_hotbar_slot_changed(active_id: StringName) -> void:
+	is_tool_mode = (active_id == Items_db.MULTITOOL_ID)
+	is_idle_mode = (active_id == &"")
 
 	if is_tool_mode:
-		multitool_instance = inventory_ui.get_item_instance_by_runtime_id(active_id)
+		multitool_instance = inventory_ui.get_item_instance_by_id(active_id)
 
 		if multitool_instance != null:
 			multitool = multitool_instance.behavior as MultitoolBehavior
@@ -686,7 +693,8 @@ func _on_hotbar_slot_changed(active_id: int) -> void:
 			multitool.unequip()
 
 	if not is_tool_mode and not is_idle_mode:
-		current_block_index = active_id
+		current_block_id = active_id
+		current_block_index = Items_db.items_registry.get_mesh_index(active_id)
 
 	if inventory_ui != null:
 		_update_ghost_block_visual(inventory_ui.get_active_block_id())
@@ -784,14 +792,18 @@ func _place_block() -> void:
 	if is_idle_mode or inventory_ui == null:
 		return
 
-	var active_id: int = inventory_ui.get_active_block_id()
-	if active_id < 0:
+	var active_id: StringName = inventory_ui.get_active_block_id()
+	if active_id == &"":
 		return
 
 	if not inventory_ui.has_item(active_id, 1):
 		return
 
-	current_block_index = active_id
+	var mesh_index := Items_db.items_registry.get_mesh_index(active_id)
+	if mesh_index < 0:
+		return
+	current_block_id = active_id
+	current_block_index = mesh_index
 
 	build_ray.force_raycast_update()
 	
@@ -821,9 +833,9 @@ func _place_block() -> void:
 	if target_grid.has_method("sync_cell_behavior"):
 		target_grid.sync_cell_behavior(new_grid_pos)
 	
-	if current_block_index == Items_db.ENGINE:
+	if current_block_id == &"base:engine":
 		var groups := _get_grid_engine_groups(target_grid)
 		groups[new_grid_pos] = 0
 		
 	if inventory_ui != null:
-		inventory_ui.consume_item(current_block_index, 1)
+		inventory_ui.consume_item(current_block_id, 1)
