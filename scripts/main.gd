@@ -695,16 +695,23 @@ func _on_hotbar_slot_changed(active_id: StringName) -> void:
 	_update_mode_hud()
 	
 	
-func _on_block_mined_by_tool(target_grid: Node, cell: Vector3i, item_idx: int) -> void:
-	var mined_item_id := Items_db.items_registry.get_item_id_for_mesh_index(item_idx)
-	var noise_credits := 6.0 if mined_item_id in [&"base:iron", &"base:cooper"] else 2.0
+func _on_block_mined_by_tool(target_grid: Node, cell: Vector3i, item_id: StringName) -> void:
+	if item_id == &"":
+		return
+
+	var noise_credits := 6.0 if item_id in [&"base:iron", &"base:cooper"] else 2.0
 	var mined := false
 
 	if target_grid is GridMap:
+		# MeshLibrary index нужен только на границе GridMap API.
+		var mesh_index := Items_db.items_registry.get_mesh_index(item_id)
+		if mesh_index == GridMap.INVALID_CELL_ITEM:
+			return
+
 		mined = MiningService.mine_grid_cell(
 			target_grid,
 			cell,
-			item_idx,
+			mesh_index,
 			inventory_ui,
 			space_director,
 			grid_map,
@@ -712,7 +719,7 @@ func _on_block_mined_by_tool(target_grid: Node, cell: Vector3i, item_idx: int) -
 		)
 
 	elif target_grid is VoxelAsteroid:
-		mined = _mine_voxel_asteroid(target_grid, cell, item_idx, noise_credits)
+		mined = _mine_voxel_asteroid(target_grid, cell, item_id, noise_credits)
 
 	if mined:
 		EMSound.play_block_place()
@@ -721,13 +728,12 @@ func _on_block_mined_by_tool(target_grid: Node, cell: Vector3i, item_idx: int) -
 func _mine_voxel_asteroid(
 	target: VoxelAsteroid,
 	cell: Vector3i,
-	mesh_index: int,
+	item_id: StringName,
 	noise_credits: float
 ) -> bool:
 	if not is_instance_valid(target):
 		return false
 
-	var item_id := Items_db.items_registry.get_item_id_for_mesh_index(mesh_index)
 	if item_id == &"" or target.get_cell_item_id(cell) != item_id:
 		return false
 
