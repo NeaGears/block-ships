@@ -17,8 +17,8 @@ var template_generator := AsteroidTemplateGenerator.new()
 @export var max_progression_dist: float = 1200.0
 @export var min_spacing_margin: float = 80.0
 
-@export_group("Блоки (имена переменных из ItemsDB)")
-@export var asteroid_item_name: String = "STONE"
+@export_group("Блоки (Static ID)")
+@export var asteroid_item_id: StringName = &"base:stone"
 @export var ores: Array[OreData] = []
 
 @export_group("Размеры и архетипы")
@@ -83,9 +83,9 @@ func _init_generator_data() -> bool:
 	_mesh_lib = main_grid.mesh_library
 	_cell_size = main_grid.cell_size
 
-	_base_block_id = _get_db_item_id(asteroid_item_name)
+	_base_block_id = ItemsRegistry.normalize_id(asteroid_item_id)
 	if _base_block_id == &"":
-		push_error("Неверный основной блок в ItemsDB: " + asteroid_item_name)
+		push_error("Неверный Static ID основного блока: " + String(asteroid_item_id))
 		return false
 
 	_valid_ores.clear()
@@ -93,7 +93,7 @@ func _init_generator_data() -> bool:
 		var ore := ores[i]
 		if ore == null:
 			continue
-		var item_id := _get_db_item_id(ore.block_name)
+		var item_id := ItemsRegistry.normalize_id(ore.item_id)
 		if item_id == &"":
 			continue
 
@@ -369,14 +369,6 @@ func _spawn_dormant_ambush(ast_body: VoxelAsteroid, cavity_cells: Array[Vector3i
 		parasite.dormant_cell = cell
 		parasite.state = SpaceParasite.State.DORMANT
 		parasite.freeze = true
-
-func _get_db_item_id(var_name: String) -> StringName:
-	var raw_id := StringName(var_name.strip_edges().to_lower())
-	var item_id := ItemsRegistry.normalize_id(raw_id)
-	if Items_db.items_registry.get_block_definition(item_id) == null:
-		return &""
-	return item_id
-
 
 func print_loaded_asteroid_coordinates() -> void:
 	print("========== LOADED ASTEROIDS ==========")
