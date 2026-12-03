@@ -25,7 +25,7 @@
 
 [sub_resource type="Resource" id="Resource_hem5v"]
 script = ExtResource("3_0svpt")
-id = &"hull"
+id = &"base:hull"
 display_name = "Корпус"
 metadata/_custom_type_script = "uid://cdfainm40tosb"
 
@@ -43,7 +43,7 @@ metadata/_custom_type_script = "uid://6crsxhac6uy"
 
 [sub_resource type="Resource" id="Resource_veuuh"]
 script = ExtResource("3_0svpt")
-id = &"engine"
+id = &"base:engine"
 display_name = "Двигатель"
 max_hp = 12.0
 behavior = SubResource("Resource_kmhor")
@@ -60,7 +60,7 @@ metadata/_custom_type_script = "uid://bveoa1hakdrg5"
 
 [sub_resource type="Resource" id="Resource_aiyti"]
 script = ExtResource("3_0svpt")
-id = &"cockpit"
+id = &"base:cockpit"
 display_name = "Пульт управления"
 max_hp = 70.0
 behavior = SubResource("Resource_5an4o")
@@ -78,7 +78,7 @@ material = SubResource("StandardMaterial3D_7at1b")
 
 [sub_resource type="Resource" id="Resource_hulpq"]
 script = ExtResource("3_0svpt")
-id = &"stone"
+id = &"base:stone"
 display_name = "Камень"
 max_hp = 50.0
 decomposition = {
@@ -96,7 +96,7 @@ material = SubResource("StandardMaterial3D_5k0us")
 
 [sub_resource type="Resource" id="Resource_0ggbb"]
 script = ExtResource("3_0svpt")
-id = &"iron"
+id = &"base:iron"
 display_name = "Железная руда"
 max_hp = 80.0
 metadata/_custom_type_script = "uid://cdfainm40tosb"
@@ -144,7 +144,7 @@ shader_parameter/line_thickness = 0.05
 
 [sub_resource type="Resource" id="Resource_o4632"]
 script = ExtResource("3_0svpt")
-id = &"window"
+id = &"base:window"
 display_name = "Стекло"
 max_hp = 35.0
 is_solid = false
@@ -162,7 +162,7 @@ metadata/_custom_type_script = "uid://dkjlk6lo5fb3h"
 
 [sub_resource type="Resource" id="Resource_pqk7r"]
 script = ExtResource("3_0svpt")
-id = &"airlock"
+id = &"base:airlock"
 display_name = "Шлюз"
 max_hp = 80.0
 behavior = SubResource("Resource_80w2n")
@@ -238,7 +238,7 @@ metadata/_custom_type_script = "uid://c87cpj1al65kc"
 
 [sub_resource type="Resource" id="Resource_02exa"]
 script = ExtResource("3_0svpt")
-id = &"generator"
+id = &"base:generator"
 display_name = "Генератор"
 max_hp = 80.0
 behavior = SubResource("Resource_5idwj")
@@ -309,7 +309,7 @@ shader_parameter/line_thickness = 0.25
 
 [sub_resource type="Resource" id="Resource_0ii8n"]
 script = ExtResource("3_0svpt")
-id = &"wire"
+id = &"base:wire"
 display_name = "Провод"
 max_hp = 25.0
 metadata/_custom_type_script = "uid://cdfainm40tosb"
@@ -324,7 +324,7 @@ material = SubResource("StandardMaterial3D_jy8pq")
 
 [sub_resource type="Resource" id="Resource_dg75v"]
 script = ExtResource("3_0svpt")
-id = &"cooper"
+id = &"base:cooper"
 display_name = "Медная руда"
 max_hp = 70.0
 metadata/_custom_type_script = "uid://cdfainm40tosb"
@@ -340,7 +340,7 @@ metadata/_custom_type_script = "uid://0ut8cs8omxax"
 
 [sub_resource type="Resource" id="Resource_sdqie"]
 script = ExtResource("3_0svpt")
-id = &"drill"
+id = &"base:drill"
 display_name = "Корабельная пушка"
 max_hp = 50.0
 behavior = SubResource("Resource_oqyan")
@@ -356,7 +356,7 @@ material = SubResource("StandardMaterial3D_i6x2w")
 
 [sub_resource type="Resource" id="Resource_roqof"]
 script = ExtResource("3_0svpt")
-id = &"gold"
+id = &"base:gold"
 display_name = "Золотая руда"
 max_hp = 60.0
 metadata/_custom_type_script = "uid://cdfainm40tosb"
@@ -367,7 +367,7 @@ metadata/_custom_type_script = "uid://5jekxi33s4fo"
 
 [sub_resource type="Resource" id="Resource_oqtkt"]
 script = ExtResource("3_0svpt")
-id = &"extractor"
+id = &"base:extractor"
 display_name = "Экстрактор"
 behavior = SubResource("Resource_36gyw")
 metadata/_custom_type_script = "uid://cdfainm40tosb"
