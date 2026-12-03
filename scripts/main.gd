@@ -703,7 +703,8 @@ func _on_hotbar_slot_changed(active_id: StringName) -> void:
 	
 	
 func _on_block_mined_by_tool(target_grid: Node, cell: Vector3i, item_idx: int) -> void:
-	var noise_credits := 6.0 if item_idx in [Items_db.IRON, Items_db.COOPER] else 2.0
+	var mined_item_id := Items_db.items_registry.get_item_id_for_mesh_index(item_idx)
+	var noise_credits := 6.0 if mined_item_id in [&"base:iron", &"base:cooper"] else 2.0
 	var mined := false
 
 	if target_grid is GridMap:
@@ -727,19 +728,21 @@ func _on_block_mined_by_tool(target_grid: Node, cell: Vector3i, item_idx: int) -
 func _mine_voxel_asteroid(
 	target: VoxelAsteroid,
 	cell: Vector3i,
-	item_id: int,
+	mesh_index: int,
 	noise_credits: float
 ) -> bool:
 	if not is_instance_valid(target):
 		return false
 
-	if target.get_cell_item(cell) != item_id:
+	if target.get_cell_item(cell) != mesh_index:
 		return false
 
 	target.set_cell_item(cell, GridMap.INVALID_CELL_ITEM)
 
 	if inventory_ui != null:
-		inventory_ui.add_item(item_id, 1)
+		var item_id := Items_db.items_registry.get_item_id_for_mesh_index(mesh_index)
+		if item_id != &"":
+			inventory_ui.add_item(item_id, 1)
 
 	if space_director != null and space_director.has_method("add_threat_credits"):
 		space_director.add_threat_credits(noise_credits)
@@ -781,8 +784,8 @@ func _snap_to_nearest_axis(v: Vector3) -> Vector3:
 		return Vector3(0.0, 0.0, signf(v.z))
 
 
-func _calc_block_local_basis(target_grid: GridMap, block_id: int, is_hit_surface: bool, local_normal: Vector3) -> Basis:
-	if block_id == Items_db.ENGINE and is_hit_surface:
+func _calc_block_local_basis(target_grid: GridMap, block_id: StringName, is_hit_surface: bool, local_normal: Vector3) -> Basis:
+	if block_id == &"base:engine" and is_hit_surface:
 		return align_to_normal(local_normal).orthonormalized()
 	return _get_player_facing_basis(target_grid)
 	
@@ -826,7 +829,7 @@ func _place_block() -> void:
 		var target_world: Vector3 = build_ray.global_position + (-build_ray.global_transform.basis.z) * abs(build_ray.target_position.z)
 		new_grid_pos = target_grid.local_to_map(target_grid.to_local(target_world))
 
-	var cell_basis: Basis = _calc_block_local_basis(target_grid, current_block_index, is_hit_surface, local_normal)
+	var cell_basis: Basis = _calc_block_local_basis(target_grid, current_block_id, is_hit_surface, local_normal)
 	var orientation_idx: int = target_grid.get_orthogonal_index_from_basis(cell_basis)
 	
 	target_grid.set_cell_item(new_grid_pos, current_block_index, orientation_idx)
