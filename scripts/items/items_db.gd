@@ -14,8 +14,16 @@ var item_ids_by_runtime_id: Dictionary = {} # int -> StringName
 var runtime_ids_by_item_id: Dictionary = {} # StringName -> int
 const MULTITOOL_ID: StringName = &"base:multitool"
 const BIO_GEL_ID: StringName = &"base:bio_gel"
-var defs_by_id: Dictionary = {}      # StringName -> BlockDef
-var defs_by_index: Dictionary = {}   # int (индекс в MeshLibrary) -> BlockDef
+var defs_by_index: Dictionary:
+	get:
+		return _get_block_definitions_by_mesh_index()
+
+func _get_block_definitions_by_mesh_index() -> Dictionary:
+	var result: Dictionary = {}
+	for mesh_index in items_registry.item_ids_by_mesh_index:
+		var item_id: StringName = items_registry.get_item_id_for_mesh_index(mesh_index)
+		result[mesh_index] = items_registry.get_block_definition(item_id)
+	return result
 var custom_meshes: Dictionary = {}   # item_id -> Mesh
 var custom_icons: Dictionary = {}   # item_id -> Texture2D
 # --- СТАРЫЕ КОНСТАНТЫ ДЛЯ ОБРАТНОЙ СОВМЕСТИМОСТИ ---
@@ -108,7 +116,7 @@ func get_runtime_id(item_id: StringName) -> int:
 
 
 func get_element_by_id(id: StringName) -> ElementDef:
-	return elements_by_id.get(id, null)
+	return items_registry.get_definition(id) as ElementDef
 
 func get_element_runtime_id(id: StringName) -> int:
 	var el := get_element_by_id(id)
@@ -141,8 +149,7 @@ func init_from_mesh_library(lib: MeshLibrary) -> void:
 	if lib == null:
 		return
 
-	defs_by_id.clear()
-	defs_by_index.clear()
+	items_registry.clear_block_mappings()
 
 	# 1. Загружаем сцену-источник и считываем BlockDef с каждого узла
 	if ResourceLoader.exists(BLOCK_LIBRARY_SCENE_PATH):
@@ -158,8 +165,7 @@ func init_from_mesh_library(lib: MeshLibrary) -> void:
 				if idx != -1:
 					def.mesh_lib_index = idx
 					def.mesh = lib.get_item_mesh(idx)
-					defs_by_id[def.id] = def
-					defs_by_index[idx] = def
+					items_registry.register_block(def, idx)
 					
 				else:
 					push_warning("Items_db: узел '%s' есть в сцене, но не найден в MeshLibrary!" % child.name)
@@ -171,10 +177,9 @@ func init_from_mesh_library(lib: MeshLibrary) -> void:
 	item_ids_by_runtime_id.clear()
 	runtime_ids_by_item_id.clear()
 
-	for item_id in defs_by_id.keys():
-		var def: BlockDef = defs_by_id[item_id]
-		var stable_id := StringName("base:" + String(item_id))
-		_register_item_id(stable_id, def.mesh_lib_index)
+	for stable_id in items_registry.mesh_indices_by_id.keys():
+		var mesh_index: int = items_registry.get_mesh_index(stable_id)
+		_register_item_id(stable_id, mesh_index)
 	
 	 #2. Автоматически заполняем старые переменные по ID (или по имени в lib, если BlockDef ещё не навешен)
 	HULL      = _resolve_legacy_index(&"hull", "StructureBlock", lib)
@@ -194,18 +199,19 @@ func init_from_mesh_library(lib: MeshLibrary) -> void:
 
 # Вспомогательный метод: берёт индекс из BlockDef, а если ты ещё не успел повесить скрипт на блок — ищет по старинке
 func _resolve_legacy_index(id: StringName, fallback_node_name: String, lib: MeshLibrary) -> int:
-	if defs_by_id.has(id):
-		return defs_by_id[id].mesh_lib_index
+	var mesh_index := items_registry.get_mesh_index(id)
+	if mesh_index >= 0:
+		return mesh_index
 	return lib.find_item_by_name(fallback_node_name)
 
 
 # --- УДОБНЫЕ МЕТОДЫ ДОСТУПА К ДАННЫМ БЛОКОВ ---
 
 func get_def_by_index(mesh_idx: int) -> BlockDef:
-	return defs_by_index.get(mesh_idx, null)
+	return items_registry.get_block_definition_by_mesh_index(mesh_idx)
 
 func get_def_by_id(id: StringName) -> BlockDef:
-	return defs_by_id.get(id, null)
+	return items_registry.get_block_definition(id)
 
 func get_block_mass(mesh_idx: int) -> float:
 	var def := get_def_by_index(mesh_idx)
@@ -306,11 +312,9 @@ func create_biogel_mesh() -> ArrayMesh:
 	return arr_mesh
 
 func get_item_mesh(item_id: int, lib: MeshLibrary) -> Mesh:
-	if custom_meshes.has(item_id):
-		return custom_meshes[item_id]
-	var def := get_def_by_index(item_id)
-	if def != null and def.mesh != null:
-		return def.mesh
+	var item_static_id := items_registry.get_item_id_for_mesh_index(item_id)
+	if item_static_id != &"":
+		return items_registry.generate_mesh(item_static_id)
 	if lib != null and item_id >= 0 and item_id in lib.get_item_list():
 		return lib.get_item_mesh(item_id)
 	return null
@@ -429,11 +433,11 @@ func get_item_mesh_by_id(item_id: StringName) -> Mesh:
 	if item_id == &"":
 		return null
 
-	var runtime_id := get_runtime_id(item_id)
+	var mesh_index := items_registry.get_mesh_index(item_id)
 
-	# Блоки: runtime ID совпадает с индексом в MeshLibrary.
-	if runtime_id >= 0:
-		var block_def := get_def_by_index(runtime_id)
+	# MeshLibrary index используется только на границе графической библиотеки.
+	if mesh_index >= 0:
+		var block_def := get_def_by_index(mesh_index)
 		if block_def != null:
 			return block_def.mesh
 
