@@ -40,15 +40,18 @@ const FACES: Array[Dictionary] = [
 	}
 ]
 
-static var _cached_materials: Dictionary = {} # item_id -> Material
-static var _solid_cache: Dictionary = {}      # item_id -> bool
+static var _cached_materials: Dictionary = {} # StringName -> Material
+static var _solid_cache: Dictionary = {}      # StringName -> bool
 
 static func precache_materials(mesh_lib: MeshLibrary) -> void:
 	if mesh_lib == null:
 		return
-	for id in mesh_lib.get_item_list():
-		_get_material_for_item(id, mesh_lib)
-		_is_block_solid(id)
+	for mesh_index in mesh_lib.get_item_list():
+		var item_id := Items_db.items_registry.get_item_id_for_mesh_index(mesh_index)
+		if item_id == &"":
+			continue
+		_get_material_for_item(item_id, mesh_lib)
+		_is_block_solid(item_id)
 
 ## Тяжёлая часть: собирает сырые массивы вершин и треугольников коллизии (выполняется в фоновом потоке!)
 static func build_raw_buffers(cells: Dictionary, cell_size: Vector3 = Vector3.ONE) -> Dictionary:
@@ -62,7 +65,7 @@ static func build_raw_buffers(cells: Dictionary, cell_size: Vector3 = Vector3.ON
 		tri_indices.append(int(s))
 
 	for cell: Vector3i in cells.keys():
-		var item_id: int = cells[cell]
+		var item_id: StringName = cells[cell]
 		var block_center := Vector3(cell) * cell_size
 
 		for face in FACES:
@@ -105,7 +108,7 @@ static func commit_buffers_to_mesh(raw_data: Dictionary, mesh_lib: MeshLibrary) 
 	var buffers: Dictionary = raw_data.get("surfaces", {})
 	var surface_idx := 0
 
-	for item_id: int in buffers.keys():
+	for item_id: StringName in buffers.keys():
 		var buf: Dictionary = buffers[item_id]
 		var arrays := []
 		arrays.resize(Mesh.ARRAY_MAX)
@@ -132,26 +135,20 @@ static func is_cell_exposed(cell: Vector3i, cells: Dictionary) -> bool:
 			return true
 	return false
 
-static func _is_block_solid(item_id: int) -> bool:
+static func _is_block_solid(item_id: StringName) -> bool:
 	if _solid_cache.has(item_id):
 		return _solid_cache[item_id]
-	var def : BlockDef = Items_db.get_def_by_index(item_id)
+	var def : BlockDef = Items_db.get_def_by_id(item_id)
 	var solid: bool = def.is_solid if def != null else true
 	_solid_cache[item_id] = solid
 	return solid
 
-static func _get_material_for_item(item_id: int, mesh_lib: MeshLibrary) -> Material:
+static func _get_material_for_item(item_id: StringName, mesh_lib: MeshLibrary) -> Material:
 	if _cached_materials.has(item_id):
 		return _cached_materials[item_id]
 
 	var mat: Material = null
-	var stable_id : StringName = Items_db.get_item_id(item_id)
-	var mesh: Mesh = null
-
-	if stable_id != &"":
-		mesh = Items_db.get_item_mesh_by_id(stable_id)
-	else:
-		mesh = Items_db.get_item_mesh(item_id, mesh_lib)
+	var mesh: Mesh = Items_db.get_item_mesh_by_id(item_id)
 	if mesh != null and mesh.get_surface_count() > 0:
 		mat = mesh.surface_get_material(0)
 
