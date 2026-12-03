@@ -171,7 +171,7 @@ static func build_chunk_buffers(target_cells: Dictionary, all_cells: Dictionary,
 
 
 	for cell: Vector3i in target_cells.keys():
-		var item_id: int = target_cells[cell]
+		var item_id: StringName = target_cells[cell]
 		var block_center := Vector3(cell) * cell_size
 
 		for face in FACES:
