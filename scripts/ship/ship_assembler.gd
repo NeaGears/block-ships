@@ -9,7 +9,8 @@ func assemble(
 	ship_parent: Node,
 	primary_grid: GridMap
 ) -> void:
-	if target_grid.get_cell_item(target_cell) != Items_db.COCKPIT:
+	var cockpit_mesh_index := Items_db.items_registry.get_mesh_index(&"base:cockpit")
+	if target_grid.get_cell_item(target_cell) != cockpit_mesh_index:
 		return
 
 	var ship_cells := _collect_connected_from(target_grid, target_cell)
@@ -117,7 +118,7 @@ func disassemble(
 
 		planned_blocks.append({
 			"cell": target_cell,
-			"index": data["index"],
+			"item_id": data["item_id"],
 			"orientation": orientation_idx,
 			"groups": data.get("groups", 0),
 			"behavior_state": behavior_state
@@ -128,12 +129,16 @@ func disassemble(
 	for item in planned_blocks:
 		var final_cell: Vector3i = item["cell"] + safe_offset
 
-		grid_map.set_cell_item(final_cell, item["index"], item["orientation"])
+		var mesh_index := Items_db.items_registry.get_mesh_index(item["item_id"])
+		if mesh_index < 0:
+			push_warning("ShipAssembler: неизвестный Static ID блока: " + String(item["item_id"]))
+			continue
+		grid_map.set_cell_item(final_cell, mesh_index, item["orientation"])
 
 		if grid_map.has_method("sync_cell_behavior"):
 			grid_map.sync_cell_behavior(final_cell, false, item.get("behavior_state", {}))
 
-		if item["index"] == Items_db.ENGINE:
+		if item["item_id"] == &"base:engine":
 			var saved = item["groups"]
 			engine_groups[final_cell] = saved.duplicate() if saved is Array else saved
 
