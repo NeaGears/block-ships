@@ -37,7 +37,7 @@ var _loaded_sectors: Dictionary = {}
 var _current_center_sector := Vector3i(999999, 999999, 999999)
 var _mesh_lib: MeshLibrary
 var _cell_size: Vector3 = Vector3.ONE
-var _base_block_idx: int = -1
+var _base_block_id: StringName = &""
 var _valid_ores: Array[Dictionary] = []
 var _shape_noise: FastNoiseLite
 var _check_timer: float = 0.0
@@ -83,8 +83,8 @@ func _init_generator_data() -> bool:
 	_mesh_lib = main_grid.mesh_library
 	_cell_size = main_grid.cell_size
 
-	_base_block_idx = _get_db_index(asteroid_item_name)
-	if _base_block_idx < 0:
+	_base_block_id = _get_db_item_id(asteroid_item_name)
+	if _base_block_id == &"":
 		push_error("Неверный основной блок в ItemsDB: " + asteroid_item_name)
 		return false
 
@@ -93,8 +93,8 @@ func _init_generator_data() -> bool:
 		var ore := ores[i]
 		if ore == null:
 			continue
-		var idx := _get_db_index(ore.block_name)
-		if idx < 0:
+		var item_id := _get_db_item_id(ore.block_name)
+		if item_id == &"":
 			continue
 
 		var noise := FastNoiseLite.new()
@@ -102,7 +102,7 @@ func _init_generator_data() -> bool:
 		noise.frequency = ore.noise_frequency
 
 		_valid_ores.append({
-			"index": idx,
+			"item_id": item_id,
 			"density": ore.density,
 			"depth_bonus": ore.depth_bonus_weight,
 			"noise": noise,
@@ -118,7 +118,7 @@ func _init_generator_data() -> bool:
 	_shape_noise.seed = world_seed
 	_shape_noise.frequency = 0.25
 	VoxelMeshBuilder.precache_materials(_mesh_lib)
-	template_generator.setup(_base_block_idx, _valid_ores, _cell_size)
+	template_generator.setup(_base_block_id, _valid_ores, _cell_size)
 	return true
 
 func _request_next_template() -> void:
@@ -165,8 +165,8 @@ func _on_template_baked(data: Dictionary) -> void:
 		var total_mass := 0.0
 		var weighted_sum := Vector3.ZERO
 		for cell: Vector3i in cells.keys():
-			var raw_m = Items_db.get_block_mass(cells[cell])
-			var m: float = float(raw_m) if raw_m != null else 15.0
+			var block_def: BlockDef = Items_db.get_def_by_id(cells[cell])
+			var m: float = block_def.mass if block_def != null else 15.0
 			total_mass += m
 			weighted_sum += (Vector3(cell) * _cell_size) * m
 
@@ -370,11 +370,12 @@ func _spawn_dormant_ambush(ast_body: VoxelAsteroid, cavity_cells: Array[Vector3i
 		parasite.state = SpaceParasite.State.DORMANT
 		parasite.freeze = true
 
-func _get_db_index(var_name: String) -> int:
-	var val = Items_db.get(var_name.strip_edges().to_upper())
-	if typeof(val) == TYPE_INT:
-		return val
-	return -1
+func _get_db_item_id(var_name: String) -> StringName:
+	var raw_id := StringName(var_name.strip_edges().to_lower())
+	var item_id := ItemsRegistry.normalize_id(raw_id)
+	if Items_db.items_registry.get_block_definition(item_id) == null:
+		return &""
+	return item_id
 
 
 func print_loaded_asteroid_coordinates() -> void:
