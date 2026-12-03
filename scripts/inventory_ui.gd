@@ -19,7 +19,7 @@ class DragSlotPanel extends PanelContainer:
 			return null
 
 		var stable_id: StringName = item_id
-		var item_name/ : String = inventory._get_item_name(stable_id)
+		var item_name: String = inventory._get_item_name(stable_id)
 		
 		var preview := PanelContainer.new()
 		preview.custom_minimum_size = Vector2(58, 58)
