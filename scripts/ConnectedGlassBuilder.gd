@@ -30,7 +30,7 @@ static func build_glass_mesh(glass_cells: Dictionary, all_cells: Dictionary, cel
 			if glass_cells.has(neighbor_front):
 				continue
 			if all_cells.has(neighbor_front):
-				var ndef := Items_db.get_def_by_index(all_cells[neighbor_front])
+				var ndef := Items_db.get_def_by_id(all_cells[neighbor_front])
 				if ndef == null or ndef.is_solid:
 					continue
 
