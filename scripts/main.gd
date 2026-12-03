@@ -19,13 +19,6 @@ var mining_ring: Control
 var current_block_index: int = GridMap.INVALID_CELL_ITEM
 var current_block_id: StringName = &""
 var current_rotation: int = 0
-var inventory: Dictionary = {
-	0: 0, # Структурный блок
-	1: 0, # Двигатель
-	2: 0, # Кокпит
-	3: 0, # Порода астероида
-	4: 0  # Железо
-}
 var is_idle_mode: bool = false
 # --- Режим настройки и пилотирования ---
 var is_config_mode: bool = false
@@ -453,7 +446,7 @@ func _process(_delta: float) -> void:
 		return
 		
 	build_ray.force_raycast_update()
-	# Проверяем, выбран ли вообще устанавливаемый блок (get_active_block_id вернёт -1 для руды, пустого слота и т.д.)
+	# Проверяем, выбран ли устанавливаемый блок: пустой Static ID означает отсутствие выбора.
 	var active_block_id: StringName = inventory_ui.get_active_block_id() if inventory_ui != null else &""
 	if active_block_id == &"":
 		_update_ghost_block_visual(&"")
