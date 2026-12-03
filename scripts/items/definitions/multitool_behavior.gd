@@ -1,7 +1,7 @@
 class_name MultitoolBehavior
 extends ItemBehavior
 
-signal block_mined(target_grid: Node, cell: Vector3i, item_id: int)
+signal block_mined(target_grid: Node, cell: Vector3i, item_id: StringName)
 signal progress_updated(ratio: float)
 
 const TOOL_POSITION := Vector3(0.32, -0.28, -0.55)
@@ -101,9 +101,10 @@ func process_item(delta: float, user: Node, ray: RayCast3D) -> void:
 		var cell: Vector3i = target_grid.local_to_map(
 			target_grid.to_local(hit_world)
 		)
-		var item_id: int = target_grid.get_cell_item(cell)
+		var mesh_index: int = target_grid.get_cell_item(cell)
+		var item_id: StringName = Items_db.items_registry.get_item_id_for_mesh_index(mesh_index)
 
-		if item_id != GridMap.INVALID_CELL_ITEM:
+		if item_id != &"":
 			_update_beam(muzzle_point.global_position, hit_pos)
 
 			if target_grid != current_target_grid or cell != current_target_cell:
@@ -143,27 +144,27 @@ func process_item(delta: float, user: Node, ray: RayCast3D) -> void:
 	progress_updated.emit(0.0)
 
 
-func get_block_hardness(item_id: int) -> float:
+func get_block_hardness(item_id: StringName) -> float:
 	match item_id:
-		Items_db.WIRE:
+		&"base:wire":
 			return 10.0
-		Items_db.WINDOW:
+		&"base:window":
 			return 15.0
-		Items_db.STONE:
+		&"base:stone":
 			return 25.0
-		Items_db.HULL:
+		&"base:hull":
 			return 35.0
-		Items_db.AIRLOCK:
+		&"base:airlock":
 			return 40.0
-		Items_db.GENERATOR:
+		&"base:generator":
 			return 45.0
-		Items_db.ENGINE:
+		&"base:engine":
 			return 50.0
-		Items_db.IRON:
+		&"base:iron":
 			return 60.0
-		Items_db.COOPER:
+		&"base:cooper":
 			return 75.0
-		Items_db.COCKPIT:
+		&"base:cockpit":
 			return 80.0
 		_:
 			return 25.0

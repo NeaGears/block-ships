@@ -4,6 +4,6 @@
 
 [resource]
 script = ExtResource("1_s1c8w")
-id = &"bio_gel"
+id = &"base:bio_gel"
 display_name = "Биомасса"
 is_consumable = true

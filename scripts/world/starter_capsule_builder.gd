@@ -18,30 +18,30 @@ static func spawn_capsule(parent_node: Node3D, ship_scene: PackedScene, mesh_lib
 				var is_back := (z == 3)
 
 				if is_floor:
-					temp_grid.set_cell_item(cell, Items_db.HULL)
+					temp_grid.set_cell_item(cell, Items_db.items_registry.get_mesh_index(&"base:hull"))
 				elif is_roof:
 					if absi(x) <= 1 and absi(z) <= 1:
-						temp_grid.set_cell_item(cell, Items_db.WINDOW)
+						temp_grid.set_cell_item(cell, Items_db.items_registry.get_mesh_index(&"base:window"))
 					else:
-						temp_grid.set_cell_item(cell, Items_db.HULL)
+						temp_grid.set_cell_item(cell, Items_db.items_registry.get_mesh_index(&"base:hull"))
 				elif is_front:
 					if absi(x) <= 1 and y >= 1 and y <= 3:
-						temp_grid.set_cell_item(cell, Items_db.WINDOW)
+						temp_grid.set_cell_item(cell, Items_db.items_registry.get_mesh_index(&"base:window"))
 					else:
-						temp_grid.set_cell_item(cell, Items_db.HULL)
+						temp_grid.set_cell_item(cell, Items_db.items_registry.get_mesh_index(&"base:hull"))
 				elif is_back:
 					if x == 0 and (y == 1 or y == 2):
-						temp_grid.set_cell_item(cell, Items_db.AIRLOCK)
+						temp_grid.set_cell_item(cell, Items_db.items_registry.get_mesh_index(&"base:airlock"))
 					else:
-						temp_grid.set_cell_item(cell, Items_db.HULL)
+						temp_grid.set_cell_item(cell, Items_db.items_registry.get_mesh_index(&"base:hull"))
 				elif is_wall_x:
 					if absi(z) <= 1 and y == 2:
-						temp_grid.set_cell_item(cell, Items_db.WINDOW)
+						temp_grid.set_cell_item(cell, Items_db.items_registry.get_mesh_index(&"base:window"))
 					else:
-						temp_grid.set_cell_item(cell, Items_db.HULL)
+						temp_grid.set_cell_item(cell, Items_db.items_registry.get_mesh_index(&"base:hull"))
 
 	# Кокпит у панорамного носа (смотрит в -Z)
-	temp_grid.set_cell_item(Vector3i(0, 1, -2), Items_db.COCKPIT, 0)
+	temp_grid.set_cell_item(Vector3i(0, 1, -2), Items_db.items_registry.get_mesh_index(&"base:cockpit"), 0)
 
 	# Инстансим именно ship_scene — со всеми правильными слоями коллизий!
 	var capsule := ship_scene.instantiate() as RigidBody3D
@@ -72,9 +72,10 @@ static func spawn_saved_ship(
 
 	for block in saved_blocks:
 		var item_id := StringName(block.get("id", ""))
-		var runtime_id: int = Items_db.get_runtime_id(item_id)
+		var mesh_index := Items_db.items_registry.get_mesh_index(item_id)
+		var block_def := Items_db.get_def_by_id(item_id)
 
-		if runtime_id == -1:
+		if mesh_index < 0 or block_def == null:
 			continue
 
 		var cell_data: Array = block.get("cell", [])
@@ -98,10 +99,10 @@ static func spawn_saved_ship(
 		)
 
 		var orientation := temp_grid.get_orthogonal_index_from_basis(basis)
-		temp_grid.set_cell_item(cell, runtime_id, orientation)
+		temp_grid.set_cell_item(cell, mesh_index, orientation)
 
 		restored_cells.append(cell)
-		saved_hp[cell] = float(block.get("hp", Items_db.get_block_max_hp(runtime_id)))
+		saved_hp[cell] = float(block.get("hp", block_def.max_hp))
 
 	var ship := ship_scene.instantiate() as RigidBody3D
 	if ship == null:

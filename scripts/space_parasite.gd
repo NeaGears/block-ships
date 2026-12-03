@@ -477,7 +477,7 @@ func _spawn_loot() -> void:
 	var drop_count := randi_range(1, 2)
 	for i in range(drop_count):
 		var loot := LootDrop.new()
-		loot.item_id = Items_db.BIO_GEL
+		loot.item_id = Items_db.BIO_GEL_ID
 		loot.amount = 1
 		world_root.add_child(loot)
 		loot.global_position = global_position + Vector3(
@@ -617,7 +617,7 @@ func _check_too_far_from_player() -> bool:
 		# Если паразит всё ещё спал внутри астероида — запечатываем полость обратно камнем
 		if state == State.DORMANT and is_instance_valid(dormant_grid):
 			if dormant_grid.get_cell_item(dormant_cell) == GridMap.INVALID_CELL_ITEM:
-				dormant_grid.set_cell_item(dormant_cell, Items_db.STONE)
+				dormant_grid.set_cell_item(dormant_cell, Items_db.items_registry.get_mesh_index(&"base:stone"))
 
 		# Возвращаем кредиты Директору, чтобы он заспавнил угрозу в новом секторе
 		var director := get_tree().current_scene.get_node_or_null("SpaceDirector")

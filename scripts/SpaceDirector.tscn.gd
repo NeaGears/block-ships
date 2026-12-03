@@ -181,7 +181,14 @@ func _find_asteroid_hiding_spot(center: Vector3) -> Dictionary:
 		for i in range(checks):
 			var cell: Vector3i = used_cells[i]
 
-			if ast.get_cell_item(cell) != Items_db.STONE:
+			var cell_item_id: StringName = &""
+			if ast is VoxelAsteroid:
+				cell_item_id = ast.get_cell_item_id(cell)
+			elif ast is GridMap:
+				var mesh_index: int = ast.get_cell_item(cell)
+				cell_item_id = Items_db.items_registry.get_item_id_for_mesh_index(mesh_index)
+
+			if cell_item_id != &"base:stone":
 				continue
 
 			# Проверяем, что точка внутри камня не находится прямо перед взглядом игрока вблизи

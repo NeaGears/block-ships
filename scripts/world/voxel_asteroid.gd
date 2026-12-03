@@ -10,7 +10,7 @@ var _drift_velocity: Vector3 = Vector3.ZERO
 var _angular_drift: Vector3 = Vector3.ZERO
 const CHUNK_SIZE := 8
 
-var cells: Dictionary = {}          # Vector3i -> item_id (int) — общий словарь всех вокселей
+var cells: Dictionary = {}          # Vector3i -> Static item ID
 var _mesh_lib: MeshLibrary
 var cell_size: Vector3 = Vector3.ONE
 
@@ -214,8 +214,8 @@ func _recalculate_mass_and_com() -> void:
 	var total_mass := 0.0
 	var weighted_sum := Vector3.ZERO
 	for cell: Vector3i in cells.keys():
-		var raw_m = Items_db.get_block_mass(cells[cell])
-		var m: float = float(raw_m) if raw_m != null else 15.0
+		var block_def: BlockDef = Items_db.get_def_by_id(cells[cell])
+		var m: float = block_def.mass if block_def != null else 15.0
 		total_mass += m
 		weighted_sum += map_to_local(cell) * m
 
@@ -240,21 +240,39 @@ func local_to_map(local_pos: Vector3) -> Vector3i:
 func map_to_local(map_pos: Vector3i) -> Vector3:
 	return Vector3(map_pos) * cell_size
 
+func get_cell_item_id(cell: Vector3i) -> StringName:
+	return cells.get(cell, &"")
+
+# Совместимость с API GridMap: индекс существует только на границе.
 func get_cell_item(cell: Vector3i) -> int:
-	return cells.get(cell, GridMap.INVALID_CELL_ITEM)
+	var item_id := get_cell_item_id(cell)
+	if item_id == &"":
+		return GridMap.INVALID_CELL_ITEM
+	return Items_db.items_registry.get_mesh_index(item_id)
 
 func get_used_cells() -> Array[Vector3i]:
 	var res: Array[Vector3i] = []
 	res.assign(cells.keys())
 	return res
 
-func set_cell_item(cell: Vector3i, item: int) -> void:
+func set_cell_item(cell: Vector3i, mesh_index: int) -> void:
+	if mesh_index == GridMap.INVALID_CELL_ITEM:
+		set_cell_item_id(cell, &"")
+		return
+	var item_id := Items_db.items_registry.get_item_id_for_mesh_index(mesh_index)
+	if item_id == &"":
+		push_warning("VoxelAsteroid: неизвестный MeshLibrary index: " + str(mesh_index))
+		return
+	set_cell_item_id(cell, item_id)
+
+
+func set_cell_item_id(cell: Vector3i, item_id: StringName) -> void:
 	var c_coord := _cell_to_chunk(cell)
 
-	if item == GridMap.INVALID_CELL_ITEM:
+	if item_id == &"":
 		if not cells.has(cell):
 			return
-		var old_id: int = cells[cell]
+		var old_id: StringName = cells[cell]
 
 		if _is_whole_template:
 			_convert_to_chunks(c_coord, false)
@@ -267,8 +285,8 @@ func set_cell_item(cell: Vector3i, item: int) -> void:
 			queue_free()
 			return
 
-		var raw_m = Items_db.get_block_mass(old_id)
-		var m: float = float(raw_m) if raw_m != null else 15.0
+		var old_def: BlockDef = Items_db.get_def_by_id(old_id)
+		var m: float = old_def.mass if old_def != null else 15.0
 		_adjust_mass_incremental(cell, -m)
 
 		_update_affected_chunks(cell, c_coord)
@@ -277,17 +295,17 @@ func set_cell_item(cell: Vector3i, item: int) -> void:
 		if _is_whole_template:
 			_convert_to_chunks(c_coord, false)
 
-		var old_id: int = cells.get(cell, -1)
-		cells[cell] = item
+		var old_id: StringName = cells.get(cell, &"")
+		cells[cell] = item_id
 		if not _chunks.has(c_coord):
 			_chunks[c_coord] = {"cells": {}, "mesh_inst": null, "col_shape": null}
-		_chunks[c_coord]["cells"][cell] = item
+		_chunks[c_coord]["cells"][cell] = item_id
 
-		if old_id != -1:
-			var old_m = Items_db.get_block_mass(old_id)
-			_adjust_mass_incremental(cell, -(float(old_m) if old_m != null else 15.0))
-		var new_m = Items_db.get_block_mass(item)
-		_adjust_mass_incremental(cell, float(new_m) if new_m != null else 15.0)
+		if old_id != &"":
+			var old_def: BlockDef = Items_db.get_def_by_id(old_id)
+			_adjust_mass_incremental(cell, -(old_def.mass if old_def != null else 15.0))
+		var new_def: BlockDef = Items_db.get_def_by_id(item_id)
+		_adjust_mass_incremental(cell, new_def.mass if new_def != null else 15.0)
 
 		_update_affected_chunks(cell, c_coord)
 

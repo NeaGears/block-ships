@@ -38,18 +38,18 @@ material = SubResource("StandardMaterial3D_q4mdq")
 
 [sub_resource type="Resource" id="Resource_o4omv"]
 script = ExtResource("10_y6deb")
-block_name = "IRON"
+item_id = &"base:iron"
 optimal_distance = 500000.0
 metadata/_custom_type_script = "uid://2tquh5o3d57e"
 
 [sub_resource type="Resource" id="Resource_r02ar"]
 script = ExtResource("10_y6deb")
-block_name = "COOPER"
+item_id = &"base:cooper"
 metadata/_custom_type_script = "uid://2tquh5o3d57e"
 
 [sub_resource type="Resource" id="Resource_87465"]
 script = ExtResource("10_y6deb")
-block_name = "GOLD"
+item_id = &"base:gold"
 metadata/_custom_type_script = "uid://2tquh5o3d57e"
 
 [node name="main" type="Node3D" unique_id=1868217242]

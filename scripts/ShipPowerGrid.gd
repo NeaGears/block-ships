@@ -45,7 +45,7 @@ func rebuild_from_cells(cells_map: Dictionary) -> void:
 
 	# 1. Ищем все генераторы (через PowerBehavior или по старому индексу)
 	for cell: Vector3i in cells_map.keys():
-		var item_id: int = cells_map[cell]
+		var item_id: StringName = cells_map[cell]
 		var prod := _get_block_production(item_id)
 		if prod > 0.0:
 			active_generators.append(cell)
@@ -64,20 +64,20 @@ func rebuild_from_cells(cells_map: Dictionary) -> void:
 				continue
 
 			visited[next_cell] = true
-			var item: int = cells_map[next_cell]
-			var def := Items_db.get_def_by_index(item)
+			var item_id: StringName = cells_map[next_cell]
+			var def := Items_db.get_def_by_id(item_id)
 
 			# Провод (или любой блок с PowerBehavior.is_conductor) передаёт энергию дальше
-			if item == Items_db.WIRE or (def != null and def.behavior is PowerBehavior and def.behavior.is_conductor):
+			if item_id == &"base:wire" or (def != null and def.behavior is PowerBehavior and def.behavior.is_conductor):
 				powered_cells[next_cell] = true
 				queue.append(next_cell)
 			# Двигатель принимает энергию, но дальше не проводит
-			elif item == Items_db.ENGINE or (def != null and def.behavior is ThrusterBehavior):
+			elif item_id == &"base:engine" or (def != null and def.behavior is ThrusterBehavior):
 				powered_cells[next_cell] = true
 				powered_engines.append(next_cell)
 				_engine_demands[next_cell] = _get_engine_consumption(def)
 			# Бур принимает энергию, но дальше не проводит
-			elif item == Items_db.DRILL or (def != null and def.behavior is DrillBehavior):
+			elif item_id == &"base:drill" or (def != null and def.behavior is DrillBehavior):
 				powered_cells[next_cell] = true
 				powered_drills.append(next_cell)
 				_drill_demands[next_cell] = _get_drill_consumption(def)
@@ -85,11 +85,11 @@ func rebuild_from_cells(cells_map: Dictionary) -> void:
 	_recalculate_power_balance()
 
 
-func _get_block_production(item_id: int) -> float:
-	var def := Items_db.get_def_by_index(item_id)
+func _get_block_production(item_id: StringName) -> float:
+	var def := Items_db.get_def_by_id(item_id)
 	if def != null and def.behavior is PowerBehavior:
 		return def.behavior.production
-	if item_id == Items_db.GENERATOR:
+	if item_id == &"base:generator":
 		return fallback_generator_output
 	return 0.0
 

@@ -9,17 +9,17 @@ enum AsteroidShape {
 	ELONGATED
 }
 
-var _base_block_idx: int
+var _base_block_id: StringName
 var _valid_ores: Array[Dictionary]
 var _cell_size: Vector3 = Vector3.ONE
 
 
 func setup(
-	base_block_idx: int,
+	base_block_id: StringName,
 	valid_ores: Array[Dictionary],
 	cell_size: Vector3
 ) -> void:
-	_base_block_idx = base_block_idx
+	_base_block_id = base_block_id
 	_valid_ores = valid_ores
 	_cell_size = cell_size
 
@@ -210,7 +210,7 @@ func generate_raw_asteroid_data(
 						cavity.append(Vector3i(x, y, z))
 						continue
 
-					var block_to_place: int = _base_block_idx
+					var block_to_place: StringName = _base_block_id
 
 					for ore_entry in _valid_ores:
 						var ore: OreData = ore_entry["cfg"]
@@ -252,7 +252,7 @@ func generate_raw_asteroid_data(
 						)
 
 						if ore_val + depth_bonus > (0.70 - ore_chance):
-							block_to_place = ore_entry["index"]
+							block_to_place = ore_entry["item_id"]
 							break
 
 					cells[Vector3i(x, y, z)] = block_to_place

@@ -9,4 +9,3 @@ extends Resource
 @export var icon: Texture2D                 # Если задана своя картинка — возьмётся она
 @export var mesh: Mesh
 
-var runtime_id: int = -1

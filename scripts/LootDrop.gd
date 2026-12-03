@@ -1,7 +1,7 @@
 class_name LootDrop
 extends Area3D
 
-@export var item_id: int = Items_db.BIO_GEL
+@export var item_id: StringName = Items_db.BIO_GEL_ID
 @export var amount: int = 1
 @export var magnet_radius: float = 4.0
 @export var magnet_speed: float = 10.0

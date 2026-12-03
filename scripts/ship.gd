@@ -88,7 +88,11 @@ func setup(ship_grid: GridMap, cells: Array) -> void:
 			continue
 
 		var local_pos := ship_grid.map_to_local(cell)
-		var block_mass := Items_db.get_block_mass(mesh_idx)
+		var mass_item_id := Items_db.items_registry.get_item_id_for_mesh_index(mesh_idx)
+		var mass_block_def := Items_db.get_def_by_id(mass_item_id)
+		if mass_block_def == null:
+			continue
+		var block_mass := mass_block_def.mass
 
 		total_mass += block_mass
 		weighted_pos_sum += local_pos * block_mass
@@ -103,6 +107,12 @@ func setup(ship_grid: GridMap, cells: Array) -> void:
 
 		var local_pos := ship_grid.map_to_local(cell)
 		var basis := ship_grid.get_cell_item_basis(cell)
+		var item_id := Items_db.items_registry.get_item_id_for_mesh_index(mesh_idx)
+		if item_id == &"":
+			continue
+		var block_def := Items_db.get_def_by_id(item_id)
+		if block_def == null:
+			continue
 		var cell_transform := Transform3D(basis, local_pos)
 
 		var assigned_groups = engine_groups_data.get(cell, 0)
@@ -112,14 +122,14 @@ func setup(ship_grid: GridMap, cells: Array) -> void:
 		block_data.append({
 			"cell": cell,
 			"pos": local_pos,
-			"index": mesh_idx,
+			"item_id": item_id,
 			"basis": basis,
 			"groups": assigned_groups.duplicate()
 		})
 
 		# Для стекла не создаём отдельный куб (оно объединится в единое окно ниже), но запоминаем материал
 		var mesh_inst: MeshInstance3D = null
-		if mesh_idx == Items_db.WINDOW:
+		if item_id == &"base:window":
 			if _cached_glass_mat == null:
 				var w_mesh := mesh_lib.get_item_mesh(mesh_idx)
 				if w_mesh != null and w_mesh.get_surface_count() > 0:
@@ -141,13 +151,13 @@ func setup(ship_grid: GridMap, cells: Array) -> void:
 		# Сохраняем меш, коллизию и стартовую прочность для системы повреждений
 		block_data.back()["mesh"] = mesh_inst
 		block_data.back()["col"] = col_inst
-		block_hp[cell] = Items_db.get_block_max_hp(mesh_idx)
+		block_hp[cell] = block_def.max_hp
 
-		if mesh_idx == Items_db.WIRE and mesh_inst != null:
+		if item_id == &"base:wire" and mesh_inst != null:
 			wire_meshes[cell] = mesh_inst
 
 		# Универсальная инициализация поведения блока (кокпит, двигатель, шлюз, бур, экстрактор)
-		var def := Items_db.get_def_by_index(mesh_idx)
+		var def := block_def
 		if def != null and def.behavior != null:
 			var saved_state: Dictionary = saved_behaviors_data.get(cell, {})
 			var b_inst := behavior_factory.create(
@@ -185,7 +195,7 @@ func setup(ship_grid: GridMap, cells: Array) -> void:
 
 	var cells_map: Dictionary = {}
 	for b in block_data:
-		cells_map[b["cell"]] = b["index"]
+		cells_map[b["cell"]] = b["item_id"]
 	power_grid.rebuild_from_cells(cells_map)
 	_update_power_visuals()
 
@@ -200,9 +210,9 @@ func _rebuild_combined_glass() -> void:
 	var all_cells: Dictionary = {}
 	for b in block_data:
 		var c: Vector3i = b["cell"]
-		var idx: int = b["index"]
-		all_cells[c] = idx
-		if idx == Items_db.WINDOW:
+		var item_id: StringName = b["item_id"]
+		all_cells[c] = item_id
+		if item_id == &"base:window":
 			glass_cells[c] = true
 
 	if glass_cells.is_empty():
@@ -369,10 +379,9 @@ func get_save_data() -> Dictionary:
 
 	for block in block_data:
 		var cell: Vector3i = block["cell"]
-		var runtime_id: int = block["index"]
-		var item_id: StringName = Items_db.get_item_id(runtime_id)
-
-		if item_id == &"":
+		var item_id: StringName = block["item_id"]
+		var block_def := Items_db.get_def_by_id(item_id)
+		if block_def == null:
 			continue
 
 		var basis: Basis = block["basis"]
@@ -390,7 +399,7 @@ func get_save_data() -> Dictionary:
 				basis.y.x, basis.y.y, basis.y.z,
 				basis.z.x, basis.z.y, basis.z.z
 			],
-			"hp": block_hp.get(cell, Items_db.get_block_max_hp(runtime_id)),
+			"hp": block_hp.get(cell, block_def.max_hp),
 			"groups": block.get("groups", []).duplicate(),
 			"behavior": behavior_data
 		})
@@ -436,7 +445,7 @@ func _destroy_cell(cell: Vector3i) -> void:
 	if power_grid != null:
 		var cells_map: Dictionary = {}
 		for b in block_data:
-			cells_map[b["cell"]] = b["index"]
+			cells_map[b["cell"]] = b["item_id"]
 		power_grid.rebuild_from_cells(cells_map)
 		_update_power_visuals()
 	
@@ -508,7 +517,7 @@ func find_safe_exit_position(cell_size: Vector3) -> Vector3:
 	for data in self.block_data:
 		var c: Vector3i = data["cell"]
 		occupied_cells[c] = true
-		if data["index"] == 2:
+		if data["item_id"] == &"base:cockpit":
 			cockpit_cell = c
 
 	# Приоритет точек прямо вокруг кокпита на том же уровне (мостик/отсек):
