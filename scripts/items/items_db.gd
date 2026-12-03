@@ -35,9 +35,6 @@ func initialize(mesh_library: MeshLibrary) -> bool:
 
 	init_from_mesh_library(mesh_library)
 	init_elements()
-	print("start init_custom_items")
-	init_custom_items()
-	print("finish init_custom_items")
 	init_item_definitions()
 
 	is_initialized = true
@@ -146,33 +143,6 @@ func get_block_max_hp(mesh_idx: int) -> float:
 
 
 # --- КАСТОМНЫЕ ПРЕДМЕТЫ (оставляем без изменений) ---
-
-func init_custom_items() -> void:
-	
-	var dir := DirAccess.open("res://scripts/items/definitions/")
-	print(dir)
-	if dir == null:
-		push_warning("Items_db: не удалось открыть resources/items/")
-		return
-
-	dir.list_dir_begin()
-	var file_name := dir.get_next()
-	print("file_name ", file_name)
-	while file_name != "":
-		print("file_name ", file_name)
-		if not dir.current_is_dir() and file_name.ends_with(".tres"):
-			var path := "res://scripts/items/definitions/" + file_name
-			var definition := ResourceLoader.load(path) as ItemDef
-			print("defination ", definition)
-			if definition != null:
-				items_registry.register(definition)
-		else:
-			print("dir.current_is_dir() = %s file_name.ends_with(.tres) = %s ", not dir.current_is_dir(), file_name.ends_with(".tres"))
-
-		file_name = dir.get_next()
-
-	dir.list_dir_end()
-
 
 func create_multitool_mesh() -> ArrayMesh:
 	var arr_mesh := ArrayMesh.new()
