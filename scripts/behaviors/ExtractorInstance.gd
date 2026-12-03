@@ -91,7 +91,7 @@ func return_input_to_inventory(inv: Node) -> void:
 		return
 	if input_item_id != &"" and input_count > 0:
 		inv.add_item(input_item_id, input_count)
-	input_block_id = -1
+	input_item_id = &""
 	input_count = 0
 	_elapsed = 0.0
 	progress = 0.0
