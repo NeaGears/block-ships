@@ -88,11 +88,11 @@ func setup(ship_grid: GridMap, cells: Array) -> void:
 			continue
 
 		var local_pos := ship_grid.map_to_local(cell)
-		var item_id := Items_db.items_registry.get_item_id_for_mesh_index(mesh_idx)
-		var block_def := Items_db.get_def_by_id(item_id)
-		if block_def == null:
+		var mass_item_id := Items_db.items_registry.get_item_id_for_mesh_index(mesh_idx)
+		var mass_block_def := Items_db.get_def_by_id(mass_item_id)
+		if mass_block_def == null:
 			continue
-		var block_mass := block_def.mass
+		var block_mass := mass_block_def.mass
 
 		total_mass += block_mass
 		weighted_pos_sum += local_pos * block_mass
@@ -445,7 +445,7 @@ func _destroy_cell(cell: Vector3i) -> void:
 	if power_grid != null:
 		var cells_map: Dictionary = {}
 		for b in block_data:
-			cells_map[b["cell"]] = b["index"]
+			cells_map[b["cell"]] = b["item_id"]
 		power_grid.rebuild_from_cells(cells_map)
 		_update_power_visuals()
 	
@@ -517,7 +517,7 @@ func find_safe_exit_position(cell_size: Vector3) -> Vector3:
 	for data in self.block_data:
 		var c: Vector3i = data["cell"]
 		occupied_cells[c] = true
-		if data["index"] == 2:
+		if data["item_id"] == &"base:cockpit":
 			cockpit_cell = c
 
 	# Приоритет точек прямо вокруг кокпита на том же уровне (мостик/отсек):
