@@ -201,9 +201,9 @@ func _refresh() -> void:
 
 	progress_bar.value = active_extractor.progress
 
-	if active_extractor.input_block_id != -1 and active_extractor.input_count > 0:
-		var def_dict: Dictionary = inv.ITEM_DEFS.get(active_extractor.input_block_id, {})
-		status_label.text = "Переработка: " + def_dict.get("name", "Порода")
+	if active_extractor.input_item_id != &"" and active_extractor.input_count > 0:
+		var input_def: BlockDef = Items_db.get_def_by_id(active_extractor.input_item_id)
+		status_label.text = "Переработка: " + (input_def.display_name if input_def != null else String(active_extractor.input_item_id))
 		queue_label.text = "В очереди: " + str(active_extractor.input_count) + " шт.  "
 		return_btn.disabled = false
 	else:
@@ -211,22 +211,21 @@ func _refresh() -> void:
 		queue_label.text = ""
 		return_btn.disabled = true
 
-	# Обновляем список доступного сырья из трюма
-	for c in raw_list.get_children():
-		raw_list.remove_child(c)
-		c.queue_free()
+	for child in raw_list.get_children():
+		raw_list.remove_child(child)
+		child.queue_free()
 
-	for block_idx: int in Items_db.defs_by_index.keys():
-		var bdef: BlockDef = Items_db.defs_by_index[block_idx]
-		if bdef.decomposition.is_empty():
+	for item_id in Items_db.items_registry.get_all_ids():
+		var block_def: BlockDef = Items_db.get_block_definition(item_id)
+		if block_def == null or block_def.decomposition.is_empty():
 			continue
 
-		var in_bag: int = inv.items.get(block_idx, 0)
+		var in_bag: int = int(inv.items.get(item_id, 0))
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 8)
 		raw_list.add_child(row)
 
-		var tex: Texture2D = inv.item_icons.get(block_idx, null)
+		var tex: Texture2D = inv.item_icons.get(item_id, null)
 		if tex != null:
 			var icon := TextureRect.new()
 			icon.texture = tex
@@ -236,34 +235,32 @@ func _refresh() -> void:
 			row.add_child(icon)
 
 		var name_lbl := Label.new()
-		var item_name: String = inv.ITEM_DEFS.get(block_idx, {}).get("name", str(bdef.id))
-		name_lbl.text = "%s (%d)" % [item_name, in_bag]
+		name_lbl.text = "%s (%d)" % [block_def.display_name, in_bag]
 		name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(name_lbl)
 
-		var can_load := active_extractor.can_accept_block(block_idx)
+		var can_load := active_extractor.can_accept_block(item_id)
 
 		var btn1 := Button.new()
 		btn1.text = "+1"
 		btn1.disabled = not (can_load and in_bag >= 1)
-		btn1.pressed.connect(_on_load_raw.bind(block_idx, 1))
+		btn1.pressed.connect(_on_load_raw.bind(item_id, 1))
 		row.add_child(btn1)
 
 		var btn10 := Button.new()
 		btn10.text = "+10"
 		btn10.disabled = not (can_load and in_bag >= 1)
-		btn10.pressed.connect(_on_load_raw.bind(block_idx, mini(10, in_bag)))
+		btn10.pressed.connect(_on_load_raw.bind(item_id, mini(10, in_bag)))
 		row.add_child(btn10)
 
-	# Обновляем буфер выходных элементов
-	for c in output_grid.get_children():
-		output_grid.remove_child(c)
-		c.queue_free()
+	for child in output_grid.get_children():
+		output_grid.remove_child(child)
+		child.queue_free()
 
 	var has_output := false
-	for el_id: int in active_extractor.output_buffer.keys():
-		var amt: int = active_extractor.output_buffer[el_id]
-		if amt <= 0:
+	for element_id in active_extractor.output_buffer.keys():
+		var amount: int = active_extractor.output_buffer[element_id]
+		if amount <= 0:
 			continue
 		has_output = true
 
@@ -275,7 +272,7 @@ func _refresh() -> void:
 		vbox.alignment = BoxContainer.ALIGNMENT_CENTER
 		card.add_child(vbox)
 
-		var el_tex: Texture2D = inv.item_icons.get(el_id, null)
+		var el_tex: Texture2D = inv.item_icons.get(element_id, null)
 		if el_tex != null:
 			var el_icon := TextureRect.new()
 			el_icon.texture = el_tex
@@ -286,20 +283,20 @@ func _refresh() -> void:
 			vbox.add_child(el_icon)
 
 		var lbl := Label.new()
-		lbl.text = "x" + str(amt)
+		lbl.text = "x" + str(amount)
 		lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		lbl.add_theme_font_size_override("font_size", 12)
 		vbox.add_child(lbl)
 
 	take_all_btn.disabled = not has_output
 
-func _on_load_raw(block_idx: int, amount: int) -> void:
+func _on_load_raw(item_id: StringName, amount: int) -> void:
 	var inv := get_tree().get_first_node_in_group("inventory_ui")
 	if inv == null or active_extractor == null:
 		return
-	if inv.consume_item(block_idx, amount):
-		if not active_extractor.insert_blocks(block_idx, amount):
-			inv.add_item(block_idx, amount)
+	if inv.consume_item(item_id, amount):
+		if not active_extractor.insert_blocks(item_id, amount):
+			inv.add_item(item_id, amount)
 		_refresh()
 
 func _on_return_pressed() -> void:
