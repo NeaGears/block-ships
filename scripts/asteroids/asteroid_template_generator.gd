@@ -257,15 +257,17 @@ func generate_raw_asteroid_data(
 
 					cells[Vector3i(x, y, z)] = block_to_place
 
-	var raw_buffers := VoxelMeshBuilder.build_raw_buffers(cells, _cell_size)
+	var chunk_data := VoxelMeshBuilder.build_raw_chunk_buffers(cells,_cell_size)
+	var raw_buffers := VoxelMeshBuilder.merge_chunk_buffers(chunk_data)
 	var tier := 0 if virtual_dist < 300.0 else (1 if virtual_dist < 900.0 else 2)
 
 	return {
-		"cells": cells,
-		"cavity": cavity,
-		"raw_buffers": raw_buffers,
-		"radius": radius,
-		"is_hive": is_hive,
-		"tier": tier,
-		"shape_type": shape_type
-	}
+	"cells": cells,
+	"cavity": cavity,
+	"raw_buffers": raw_buffers,
+	"chunk_data": chunk_data,
+	"radius": radius,
+	"is_hive": is_hive,
+	"tier": tier,
+	"shape_type": shape_type
+}

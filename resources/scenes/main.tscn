@@ -172,8 +172,8 @@ script = ExtResource("9_pm3ni")
 max_progression_dist = 3000.0
 min_spacing_margin = 120.0
 ores = Array[ExtResource("10_y6deb")]([SubResource("Resource_o4omv"), SubResource("Resource_r02ar"), SubResource("Resource_87465")])
-min_radius_blocks = 16
-max_radius_blocks = 64
+min_radius_blocks = 8
+max_radius_blocks = 32
 
 [node name="InventoryUI" parent="." unique_id=939052418 instance=ExtResource("11_og1vs")]
 

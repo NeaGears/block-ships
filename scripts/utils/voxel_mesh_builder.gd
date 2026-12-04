@@ -1,6 +1,8 @@
 class_name VoxelMeshBuilder
 extends RefCounted
 
+const CHUNK_SIZE := 8
+
 const FACES: Array[Dictionary] = [
 	{
 		"dir": Vector3i(1, 0, 0),
@@ -207,3 +209,80 @@ static func build_chunk_buffers(target_cells: Dictionary, all_cells: Dictionary,
 				col_faces.append(vert_pos)
 
 	return {"surfaces": buffers, "col_faces": col_faces}
+
+
+## Распределяет клетки по чанкам и строит геометрию каждого чанка.
+## Вызывается из фонового потока.
+static func build_raw_chunk_buffers(
+	cells: Dictionary,
+	cell_size: Vector3 = Vector3.ONE
+) -> Dictionary:
+	var chunks: Dictionary = {}
+
+	if cells.is_empty():
+		return chunks
+
+	# Сначала распределяем клетки по чанкам.
+	for cell: Vector3i in cells.keys():
+		var chunk_coord := Vector3i(
+			floori(float(cell.x) / CHUNK_SIZE),
+			floori(float(cell.y) / CHUNK_SIZE),
+			floori(float(cell.z) / CHUNK_SIZE)
+		)
+
+		if not chunks.has(chunk_coord):
+			chunks[chunk_coord] = {
+				"cells": {}
+			}
+
+		chunks[chunk_coord]["cells"][cell] = cells[cell]
+
+	# Затем строим геометрию каждого чанка.
+	# Важно передавать полный словарь cells для проверки соседей
+	# на границах чанков.
+	for chunk_coord: Vector3i in chunks.keys():
+		var chunk_cells: Dictionary = chunks[chunk_coord]["cells"]
+
+		chunks[chunk_coord]["raw_buffers"] = build_chunk_buffers(
+			chunk_cells,
+			cells,
+			cell_size
+		)
+
+	return chunks
+
+
+## Временная совместимость со старой системой цельного меша.
+## Объединяет уже построенные чанки без повторной генерации геометрии.
+static func merge_chunk_buffers(chunks: Dictionary) -> Dictionary:
+	var surfaces: Dictionary = {}
+	var col_faces := PackedVector3Array()
+
+	for chunk_coord: Vector3i in chunks.keys():
+		var raw_data: Dictionary = chunks[chunk_coord]["raw_buffers"]
+
+		var chunk_surfaces: Dictionary = raw_data.get("surfaces", {})
+
+		for item_id: StringName in chunk_surfaces.keys():
+			var chunk_buf: Dictionary = chunk_surfaces[item_id]
+
+			if not surfaces.has(item_id):
+				surfaces[item_id] = {
+					"verts": PackedVector3Array(),
+					"normals": PackedVector3Array(),
+					"uvs": PackedVector2Array()
+				}
+
+			var target_buf: Dictionary = surfaces[item_id]
+			target_buf["verts"].append_array(chunk_buf["verts"])
+			target_buf["normals"].append_array(chunk_buf["normals"])
+			target_buf["uvs"].append_array(chunk_buf["uvs"])
+
+		col_faces.append_array(
+			raw_data.get("col_faces", PackedVector3Array())
+		)
+
+	return {
+		"surfaces": surfaces,
+		"col_faces": col_faces
+	}

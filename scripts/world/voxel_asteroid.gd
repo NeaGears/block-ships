@@ -27,6 +27,11 @@ var _dirty_chunks: Array[Vector3i] = []
 var mass: float = 100.0
 var center_of_mass: Vector3 = Vector3.ZERO
 
+const SPLIT_BFS_BUDGET := 3000
+
+var _cells_version: int = 0
+var _split_check_running: bool = false
+
 func _init() -> void:
 	collision_layer = 1 | 2
 	collision_mask = 1 | 2
@@ -70,32 +75,117 @@ func _process(delta: float) -> void:
 		if _drift_velocity.length_squared() <= 0.0001 and _angular_drift.length_squared() <= 0.0001:
 			set_process(false)
 
-func setup(initial_cells: Dictionary, lib: MeshLibrary, c_size: Vector3 = Vector3.ONE) -> void:
+func setup_from_prebuilt_chunks(
+	initial_cells: Dictionary,
+	prebuilt_chunks: Dictionary,
+	lib: MeshLibrary,
+	c_size: Vector3,
+	precomputed_mass: float,
+	precomputed_com: Vector3,
+	priority_chunk: Vector3i
+) -> void:
 	cells = initial_cells
 	_mesh_lib = lib
 	cell_size = c_size
-	_recalculate_mass_and_com()
-	_convert_to_chunks(Vector3i.ZERO, true)
 
-func setup_from_template(template_cells: Dictionary, shared_mesh: ArrayMesh, shared_shape: ConcavePolygonShape3D, lib: MeshLibrary, c_size: Vector3 = Vector3.ONE, precomputed_mass: float = -1.0, precomputed_com: Vector3 = Vector3.ZERO) -> void:
-	cells = template_cells
-	_is_whole_template = true
+	_is_whole_template = false
+	_chunks = prebuilt_chunks
+	_dirty_chunks.clear()
+
+	mass = precomputed_mass
+	center_of_mass = precomputed_com
+
+	# Сразу строим только приоритетный чанк.
+	if _chunks.has(priority_chunk):
+		_rebuild_single_chunk(priority_chunk)
+
+	# Остальные чанки отправляем в фоновую очередь.
+	for c_coord: Vector3i in _chunks.keys():
+		if c_coord != priority_chunk:
+			_dirty_chunks.append(c_coord)
+
+	_dirty_chunks.sort_custom(
+		func(a: Vector3i, b: Vector3i) -> bool:
+			return a.distance_squared_to(priority_chunk) < b.distance_squared_to(priority_chunk)
+	)
+
+	if _dirty_chunks.is_empty():
+		set_process(false)
+	else:
+		set_process(true)
+
+func setup(
+	initial_cells: Dictionary,
+	lib: MeshLibrary,
+	c_size: Vector3 = Vector3.ONE,
+	precomputed_mass: float = -1.0,
+	precomputed_com: Vector3 = Vector3.ZERO
+) -> void:
+	cells = initial_cells
 	_mesh_lib = lib
 	cell_size = c_size
 
-	_whole_mesh_inst = MeshInstance3D.new()
-	_whole_mesh_inst.name = "WholeAsteroidMesh"
-	_whole_mesh_inst.mesh = shared_mesh
-	_whole_mesh_inst.custom_aabb = AABB(Vector3(-60, -60, -60), Vector3(120, 120, 120))
-	_whole_mesh_inst.visibility_range_end = 460.0
-	_whole_mesh_inst.visibility_range_end_margin = 30.0
-	_whole_mesh_inst.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED
-	add_child(_whole_mesh_inst)
+	if precomputed_mass > 0.0:
+		mass = precomputed_mass
+		center_of_mass = precomputed_com
+	else:
+		_recalculate_mass_and_com()
 
-	_whole_col_shape = CollisionShape3D.new()
-	_whole_col_shape.name = "WholeAsteroidCollider"
-	add_child(_whole_col_shape)
-	_whole_col_shape.shape = shared_shape
+	if not cells.is_empty():
+		var first_cell: Vector3i = cells.keys()[0]
+		var priority_chunk := _cell_to_chunk(first_cell)
+		_convert_to_chunks(priority_chunk, false)
+
+func setup_from_template(
+	template_cells: Dictionary,
+	template_chunks: Dictionary,
+	lib: MeshLibrary,
+	c_size: Vector3 = Vector3.ONE,
+	precomputed_mass: float = -1.0,
+	precomputed_com: Vector3 = Vector3.ZERO
+) -> void:
+	cells = template_cells.duplicate()
+	_mesh_lib = lib
+	cell_size = c_size
+
+	_is_whole_template = false
+	_chunks.clear()
+	_dirty_chunks.clear()
+
+	for c_coord: Vector3i in template_chunks.keys():
+		var source_chunk: Dictionary = template_chunks[c_coord]
+
+		# Данные клеток должны быть индивидуальными для каждого астероида.
+		var chunk_cells: Dictionary = source_chunk["cells"].duplicate()
+
+		var mesh_inst := MeshInstance3D.new()
+		mesh_inst.name = "ChunkMesh_%d_%d_%d" % [
+			c_coord.x, c_coord.y, c_coord.z
+		]
+		mesh_inst.mesh = source_chunk["mesh"]
+		mesh_inst.visibility_range_end = 460.0
+		mesh_inst.visibility_range_end_margin = 30.0
+		mesh_inst.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED
+
+		var chunk_min := Vector3(c_coord * CHUNK_SIZE) * cell_size - cell_size
+		var chunk_size := Vector3.ONE * (float(CHUNK_SIZE) + 2.0) * cell_size
+		mesh_inst.custom_aabb = AABB(chunk_min, chunk_size)
+
+		add_child(mesh_inst)
+
+		var col_shape := CollisionShape3D.new()
+		col_shape.name = "ChunkCol_%d_%d_%d" % [
+			c_coord.x, c_coord.y, c_coord.z
+		]
+		col_shape.shape = source_chunk["shape"]
+
+		add_child(col_shape)
+
+		_chunks[c_coord] = {
+			"cells": chunk_cells,
+			"mesh_inst": mesh_inst,
+			"col_shape": col_shape
+		}
 
 	if precomputed_mass > 0.0:
 		mass = precomputed_mass
@@ -112,7 +202,6 @@ func _cell_to_chunk(cell: Vector3i) -> Vector3i:
 
 func _convert_to_chunks(priority_chunk: Vector3i, build_all_now: bool = false) -> void:
 	_is_whole_template = false
-	cells = cells.duplicate()
 	_chunks.clear()
 	_dirty_chunks.clear()
 
@@ -131,11 +220,10 @@ func _convert_to_chunks(priority_chunk: Vector3i, build_all_now: bool = false) -
 			_rebuild_single_chunk(c_coord)
 		return
 
-	var immediate_chunks: Array[Vector3i] = [priority_chunk]
-	for dir in [Vector3i.LEFT, Vector3i.RIGHT, Vector3i.UP, Vector3i.DOWN, Vector3i.FORWARD, Vector3i.BACK]:
-		var n_coord: Vector3i = priority_chunk + dir
-		if _chunks.has(n_coord):
-			immediate_chunks.append(n_coord)
+	var immediate_chunks: Array[Vector3i] = []
+
+	if _chunks.has(priority_chunk):
+		immediate_chunks.append(priority_chunk)
 
 	for c_coord in immediate_chunks:
 		if _chunks.has(c_coord):
@@ -144,6 +232,11 @@ func _convert_to_chunks(priority_chunk: Vector3i, build_all_now: bool = false) -
 	for c_coord: Vector3i in _chunks.keys():
 		if not (c_coord in immediate_chunks):
 			_dirty_chunks.append(c_coord)
+
+	# Сначала перестраиваем ближайшие к месту добычи чанки
+	_dirty_chunks.sort_custom(func(a: Vector3i, b: Vector3i) -> bool:
+			return a.distance_squared_to(priority_chunk) < b.distance_squared_to(priority_chunk)
+)
 
 	if _dirty_chunks.is_empty():
 		if _whole_mesh_inst != null:
@@ -158,6 +251,7 @@ func _convert_to_chunks(priority_chunk: Vector3i, build_all_now: bool = false) -
 		if _whole_col_shape != null:
 			_whole_col_shape.disabled = true
 		set_process(true)
+
 
 func _rebuild_single_chunk(c_coord: Vector3i) -> void:
 	if not _chunks.has(c_coord):
@@ -174,8 +268,17 @@ func _rebuild_single_chunk(c_coord: Vector3i) -> void:
 		_chunks.erase(c_coord)
 		return
 
+	# 1. Построение геометрических буферов
+	var t0 := Time.get_ticks_usec()
 	var raw_data := VoxelMeshBuilder.build_chunk_buffers(c_cells, cells, cell_size)
+	var t1 := Time.get_ticks_usec()
+
+	# 2. Сборка ArrayMesh
 	var arr_mesh := VoxelMeshBuilder.commit_buffers_to_mesh(raw_data, _mesh_lib)
+	var t2 := Time.get_ticks_usec()
+
+	# 3. Обновление MeshInstance3D
+	var t_node_start := Time.get_ticks_usec()
 
 	var mesh_inst: MeshInstance3D = chunk["mesh_inst"]
 	if mesh_inst == null or not is_instance_valid(mesh_inst):
@@ -187,10 +290,19 @@ func _rebuild_single_chunk(c_coord: Vector3i) -> void:
 		add_child(mesh_inst)
 		chunk["mesh_inst"] = mesh_inst
 
+	var t_node_created := Time.get_ticks_usec()
+
 	mesh_inst.mesh = arr_mesh
+	var t_mesh_assigned := Time.get_ticks_usec()
+
 	var chunk_min := Vector3(c_coord * CHUNK_SIZE) * cell_size - cell_size
 	var chunk_size := Vector3.ONE * (float(CHUNK_SIZE) + 2.0) * cell_size
 	mesh_inst.custom_aabb = AABB(chunk_min, chunk_size)
+
+	var t_aabb := Time.get_ticks_usec()
+
+	# 4. Подготовка CollisionShape3D
+	var t_col_node_start := Time.get_ticks_usec()
 
 	var col_shape: CollisionShape3D = chunk["col_shape"]
 	if col_shape == null or not is_instance_valid(col_shape):
@@ -199,14 +311,61 @@ func _rebuild_single_chunk(c_coord: Vector3i) -> void:
 		add_child(col_shape)
 		chunk["col_shape"] = col_shape
 
+	var t_col_node_created := Time.get_ticks_usec()
+
+	# 5. Создание физической формы
 	var col_faces: PackedVector3Array = raw_data.get("col_faces", PackedVector3Array())
+
+	var t_shape_start := Time.get_ticks_usec()
+	var t_shape_created := t_shape_start
+	var t_shape_assigned := t_shape_start
+
 	if not col_faces.is_empty():
 		var trimesh := ConcavePolygonShape3D.new()
 		trimesh.backface_collision = true
 		trimesh.set_faces(col_faces)
+
+		t_shape_created = Time.get_ticks_usec()
+
 		col_shape.shape = trimesh
+
+		t_shape_assigned = Time.get_ticks_usec()
 	else:
 		col_shape.shape = null
+		t_shape_assigned = Time.get_ticks_usec()
+
+	# 6. Итоговая статистика
+	print(
+		"Chunk %s | Cells: %d | Faces: %d" % [
+			str(c_coord),
+			c_cells.size(),
+			col_faces.size() / 3
+		]
+	)
+
+	print(
+		"Buffers: %.2f ms | Mesh commit: %.2f ms" % [
+			(t1 - t0) / 1000.0,
+			(t2 - t1) / 1000.0
+		]
+	)
+
+	print(
+		"Mesh node: %.2f ms | Mesh assign: %.2f ms | AABB: %.2f ms" % [
+			(t_node_created - t_node_start) / 1000.0,
+			(t_mesh_assigned - t_node_created) / 1000.0,
+			(t_aabb - t_mesh_assigned) / 1000.0
+		]
+	)
+
+	print(
+		"Collider node: %.2f ms | set_faces: %.2f ms | Shape assign: %.2f ms" % [
+			(t_col_node_created - t_col_node_start) / 1000.0,
+			(t_shape_created - t_shape_start) / 1000.0,
+			(t_shape_assigned - t_shape_created) / 1000.0
+		]
+	)
+
 
 func _recalculate_mass_and_com() -> void:
 	if cells.is_empty():
@@ -221,6 +380,19 @@ func _recalculate_mass_and_com() -> void:
 
 	mass = maxf(total_mass, 10.0)
 	center_of_mass = weighted_sum / maxf(total_mass, 1.0)
+
+func _remove_mass_aggregate(
+	removed_mass: float,
+	removed_weighted_sum: Vector3
+) -> void:
+	var old_mass := mass
+	var new_mass := old_mass - removed_mass
+
+	if new_mass > 10.0:
+		var old_weighted_sum := center_of_mass * old_mass
+		center_of_mass = (old_weighted_sum - removed_weighted_sum) / new_mass
+
+	mass = maxf(new_mass, 10.0)
 
 func _adjust_mass_incremental(cell: Vector3i, delta_mass: float) -> void:
 	var new_mass := maxf(mass + delta_mass, 10.0)
@@ -274,10 +446,9 @@ func set_cell_item_id(cell: Vector3i, item_id: StringName) -> void:
 			return
 		var old_id: StringName = cells[cell]
 
-		if _is_whole_template:
-			_convert_to_chunks(c_coord, false)
 
 		cells.erase(cell)
+		_cells_version += 1
 		if _chunks.has(c_coord):
 			_chunks[c_coord]["cells"].erase(cell)
 
@@ -292,10 +463,12 @@ func set_cell_item_id(cell: Vector3i, item_id: StringName) -> void:
 		_update_affected_chunks(cell, c_coord)
 		_check_split_after_removal(cell)
 	else:
-		if _is_whole_template:
-			_convert_to_chunks(c_coord, false)
 
 		var old_id: StringName = cells.get(cell, &"")
+		
+		if old_id == &"":
+			_cells_version += 1
+		
 		cells[cell] = item_id
 		if not _chunks.has(c_coord):
 			_chunks[c_coord] = {"cells": {}, "mesh_inst": null, "col_shape": null}
@@ -333,65 +506,133 @@ func _update_affected_chunks(cell: Vector3i, c_coord: Vector3i) -> void:
 	elif local_in_chunk.z == CHUNK_SIZE - 1:
 		_rebuild_single_chunk(c_coord + Vector3i.BACK)
 
+
 func _check_split_after_removal(removed_cell: Vector3i) -> void:
-	#print("[SPLIT DEBUG] Удалён блок: ", removed_cell, " | Всего клеток: ", cells.size())
 	if cells.size() < 2:
 		return
 
-	# Собираем живых соседей вокруг только что удалённого блока
 	var alive_neighbors: Array[Vector3i] = []
+
 	for dir in NEIGHBOR_DIRS:
 		var n: Vector3i = removed_cell + dir
 		if cells.has(n):
 			alive_neighbors.append(n)
 
-	# Если сосед 0 или 1 — разрез физически невозможен
 	if alive_neighbors.size() < 2:
 		return
 
-	# Быстрый локальный тест (радиус 4 блока): в 95% случаев соседи связаны прямо рядом с точкой копания
-	if _are_neighbors_locally_connected(alive_neighbors, removed_cell, 4):
+	# Быстрая локальная проверка
+	var local_start := Time.get_ticks_usec()
+	var locally_connected := _are_neighbors_locally_connected(
+		alive_neighbors,
+		removed_cell,
+		4
+	)
+
+	print("Local connectivity: %.2f ms" % (
+		(Time.get_ticks_usec() - local_start) / 1000.0
+	))
+
+	if locally_connected:
 		return
 
-	# Полный поиск связных компонент (BFS) от каждого соседа
-	var global_visited: Dictionary = {}
-	var components: Array[Array] = []
-
-	for start_node in alive_neighbors:
-		if global_visited.has(start_node):
-			continue
-
-		var comp: Array[Vector3i] = []
-		var queue: Array[Vector3i] = [start_node]
-		global_visited[start_node] = true
-
-		while not queue.is_empty():
-			var curr: Vector3i = queue.pop_front()
-			comp.append(curr)
-
-			for dir in NEIGHBOR_DIRS:
-				var nxt: Vector3i = curr + dir
-				if cells.has(nxt) and not global_visited.has(nxt):
-					global_visited[nxt] = true
-					queue.append(nxt)
-
-		components.append(comp)
-
-	# Если все соседи всё же соединились в обход через тело астероида — выходим
-	if components.size() < 2:
+	# Если BFS уже работает, он сам обнаружит изменение версии
+	if _split_check_running:
 		return
 
-	# Находим самую большую часть — она останется в текущем VoxelAsteroid
-	var largest_idx := 0
-	for i in range(1, components.size()):
-		if components[i].size() > components[largest_idx].size():
-			largest_idx = i
+	_split_check_running = true
+	_run_split_check_async()
 
-	# Все остальные отрезанные куски превращаем в самостоятельные астероиды!
-	for i in range(components.size()):
-		if i == largest_idx:
+
+func _run_split_check_async() -> void:
+	while true:
+		var start_version := _cells_version
+		var bfs_start := Time.get_ticks_usec()
+
+		var global_visited: Dictionary = {}
+		var components: Array[Array] = []
+
+		var restart := false
+		var processed_cells := 0
+
+		# Ищем все компоненты связности
+		for start_node: Vector3i in cells.keys():
+			if global_visited.has(start_node):
+				continue
+
+			var comp: Array[Vector3i] = []
+			var queue: Array[Vector3i] = [start_node]
+
+			global_visited[start_node] = true
+
+			var queue_head := 0
+
+			while queue_head < queue.size():
+				var curr: Vector3i = queue[queue_head]
+				queue_head += 1
+
+				comp.append(curr)
+				processed_cells += 1
+
+				for dir in NEIGHBOR_DIRS:
+					var nxt: Vector3i = curr + dir
+
+					if cells.has(nxt) and not global_visited.has(nxt):
+						global_visited[nxt] = true
+						queue.append(nxt)
+
+				# Ограничиваем объём работы за один кадр
+				if processed_cells >= SPLIT_BFS_BUDGET:
+					processed_cells = 0
+
+					await get_tree().process_frame
+
+					# Состав астероида изменился — начинаем заново
+					if start_version != _cells_version:
+						restart = true
+						break
+
+			components.append(comp)
+
+			if restart:
+				break
+
+		if restart:
+			print("BFS cancelled: cells changed, restarting")
 			continue
-		_detach_fragment(components[i])
+
+		# Дополнительная проверка перед применением результата
+		if start_version != _cells_version:
+			print("BFS cancelled: version mismatch")
+			continue
+
+		print("Full BFS: %.2f ms, components: %d" % [
+			(Time.get_ticks_usec() - bfs_start) / 1000.0,
+			components.size()
+		])
+
+		# Астероид остался целым
+		if components.size() < 2:
+			break
+
+		# Ищем самую большую компоненту
+		var largest_idx := 0
+
+		for i in range(1, components.size()):
+			if components[i].size() > components[largest_idx].size():
+				largest_idx = i
+
+		# Отделяем все остальные компоненты
+		for i in range(components.size()):
+			if i == largest_idx:
+				continue
+
+			_detach_fragment(components[i])
+
+		break
+
+	_split_check_running = false
+
 
 func _are_neighbors_locally_connected(neighbors: Array[Vector3i], origin: Vector3i, max_radius: int) -> bool:
 	var start: Vector3i = neighbors.front()
@@ -399,8 +640,12 @@ func _are_neighbors_locally_connected(neighbors: Array[Vector3i], origin: Vector
 	var queue: Array[Vector3i] = [start]
 	var found_count := 1
 
-	while not queue.is_empty():
-		var curr: Vector3i = queue.pop_front()
+	var queue_head := 0
+
+	while queue_head < queue.size():
+		var curr: Vector3i = queue[queue_head]
+		queue_head += 1
+
 		for dir in NEIGHBOR_DIRS:
 			var nxt: Vector3i = curr + dir
 			if visited.has(nxt) or not cells.has(nxt):
@@ -418,58 +663,120 @@ func _are_neighbors_locally_connected(neighbors: Array[Vector3i], origin: Vector
 	return false
 
 func _detach_fragment(fragment_cells_list: Array) -> void:
+	var detach_start := Time.get_ticks_usec()
+
 	if fragment_cells_list.is_empty():
 		return
 
 	var frag_dict: Dictionary = {}
+	var frag_chunks: Dictionary = {}
 	var affected_chunks: Dictionary = {}
 
-	# Вырезаем клетки осколка из текущего астероида
-	for cell: Vector3i in fragment_cells_list:
-		if cells.has(cell):
-			frag_dict[cell] = cells[cell]
-			cells.erase(cell)
-			var c_coord := _cell_to_chunk(cell)
-			if _chunks.has(c_coord):
-				_chunks[c_coord]["cells"].erase(cell)
-				affected_chunks[c_coord] = true
+	var frag_mass := 0.0
+	var frag_weighted_sum := Vector3.ZERO
 
-	# Перестраиваем затронутые суб-чанки и массу основного астероида
+	for cell: Vector3i in fragment_cells_list:
+		if not cells.has(cell):
+			continue
+
+		var item_id: StringName = cells[cell]
+		frag_dict[cell] = item_id
+
+		var block_def: BlockDef = Items_db.get_def_by_id(item_id)
+		var m: float = block_def.mass if block_def != null else 15.0
+
+		frag_mass += m
+		frag_weighted_sum += map_to_local(cell) * m
+
+		# Сразу распределяем клетку по чанкам нового астероида.
+		var c_coord := _cell_to_chunk(cell)
+
+		if not frag_chunks.has(c_coord):
+			frag_chunks[c_coord] = {
+				"cells": {},
+				"mesh_inst": null,
+				"col_shape": null
+			}
+
+		frag_chunks[c_coord]["cells"][cell] = item_id
+
+		# Удаляем клетку из исходного астероида.
+		cells.erase(cell)
+
+		if _chunks.has(c_coord):
+			_chunks[c_coord]["cells"].erase(cell)
+			affected_chunks[c_coord] = true
+
+	var frag_com := Vector3.ZERO
+
+	if frag_mass > 0.0:
+		frag_com = frag_weighted_sum / frag_mass
+
+	_remove_mass_aggregate(frag_mass, frag_weighted_sum)
+
+	var rebuild_start := Time.get_ticks_usec()
+
 	for c_coord: Vector3i in affected_chunks.keys():
 		_rebuild_single_chunk(c_coord)
-	_recalculate_mass_and_com()
 
-	# Создаём новый самостоятельный VoxelAsteroid для отрезанной половины
+	print("Affected chunks rebuild: %.2f ms, chunks: %d" % [
+		(Time.get_ticks_usec() - rebuild_start) / 1000.0,
+		affected_chunks.size()
+	])
+
+	if frag_dict.is_empty():
+		return
+
 	var parent_node := get_parent()
+
 	if parent_node == null:
 		return
+
+	var priority_cell: Vector3i = fragment_cells_list[0]
+	var priority_chunk := _cell_to_chunk(priority_cell)
 
 	var fragment := VoxelAsteroid.new()
 	fragment.name = name + "_Frag"
 	fragment.global_transform = global_transform
-	# Слегка отодвигаем центр отрезанного куска от линии разреза, чтобы половинки визуально разошлись
+
 	parent_node.add_child(fragment)
-	fragment.setup(frag_dict, _mesh_lib, cell_size)
+
+	fragment.setup_from_prebuilt_chunks(
+		frag_dict,
+		frag_chunks,
+		_mesh_lib,
+		cell_size,
+		frag_mass,
+		frag_com,
+		priority_chunk
+	)
+
+	print("Fragment setup: %.2f ms" % [
+		(Time.get_ticks_usec() - detach_start) / 1000.0
+	])
 
 	var push_dir := (fragment.center_of_mass - center_of_mass).normalized()
+
 	if push_dir.length_squared() < 0.01:
 		push_dir = Vector3.UP
 
 	var world_push_dir := (global_transform.basis * push_dir).normalized()
-	# Скорость разлёта зависит от массы: мелкий осколок отлетает быстрее (~1.6 м/с), крупный — медленнее (~0.7 м/с)
 	var speed := clampf(80.0 / maxf(fragment.mass, 50.0), 0.25, 0.85)
+
 	fragment._drift_velocity = world_push_dir * speed
+
 	fragment._angular_drift = Vector3(
 		randf_range(-0.06, 0.06),
 		randf_range(-0.06, 0.06),
 		randf_range(-0.06, 0.06)
 	)
+
 	fragment.set_process(true)
 
-	# Переносим спящих паразитов (если они были внутри отрезанной части) на новый осколок
 	for child in get_children():
 		if child is SpaceParasite and is_instance_valid(child):
 			var p_cell := local_to_map(child.position)
+
 			if frag_dict.has(p_cell) or child.get("dormant_cell") in frag_dict:
 				reparent_parasite(child, fragment)
 

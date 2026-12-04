@@ -22,8 +22,8 @@ var template_generator := AsteroidTemplateGenerator.new()
 @export var ores: Array[OreData] = []
 
 @export_group("Размеры и архетипы")
-@export var min_radius_blocks: int = 8
-@export var max_radius_blocks: int = 14
+@export var min_radius_blocks: int = 16
+@export var max_radius_blocks: int = 64
 @export var enable_slow_spin: bool = true
 @export var world_seed: int = 42
 
@@ -132,9 +132,13 @@ func _request_next_template() -> void:
 	var tier := idx % 3
 	var is_hive := (idx > 0 and idx % 5 == 4)
 	var virtual_dist := 100.0 if tier == 0 else (550.0 if tier == 1 else 1200.0)
-	var min_r := clampi(min_radius_blocks, 5, 10)
-	var max_r := clampi(max_radius_blocks, min_r + 2, 14)
-	var radius := 8 if idx == 0 else clampi(min_r + (idx * (max_r - min_r)) / maxi(1, template_pool_size - 1), min_r, max_r)
+	var min_r := maxi(1, min_radius_blocks)
+	var max_r := maxi(min_r, max_radius_blocks)
+
+	var progress := float(idx) / maxi(1, template_pool_size - 1)
+	var radius := roundi(lerpf(float(min_r), float(max_r), progress))
+
+	print("Генерация шаблона: радиус ", radius)
 	if is_hive:
 		radius = maxi(radius, 9)
 
@@ -155,26 +159,75 @@ func _on_template_baked(data: Dictionary) -> void:
 
 	var cells: Dictionary = data["cells"]
 	if not cells.is_empty():
-		var mesh := VoxelMeshBuilder.commit_buffers_to_mesh(data["raw_buffers"], _mesh_lib)
-		var col_faces: PackedVector3Array = data["raw_buffers"].get("col_faces", PackedVector3Array())
+		# Старые общие ресурсы — временно оставляем для совместимости.
+		var mesh := VoxelMeshBuilder.commit_buffers_to_mesh(
+			data["raw_buffers"],
+			_mesh_lib
+		)
+
+		var col_faces: PackedVector3Array = data["raw_buffers"].get(
+			"col_faces",
+			PackedVector3Array()
+		)
+
 		var shape := ConcavePolygonShape3D.new()
 		shape.backface_collision = true
+
 		if not col_faces.is_empty():
 			shape.set_faces(col_faces)
 
+		# Новые готовые ресурсы каждого чанка.
+		var chunk_resources: Dictionary = {}
+		var chunk_data: Dictionary = data["chunk_data"]
+
+		for chunk_coord: Vector3i in chunk_data.keys():
+			var chunk: Dictionary = chunk_data[chunk_coord]
+			var raw_data: Dictionary = chunk["raw_buffers"]
+
+			var chunk_mesh := VoxelMeshBuilder.commit_buffers_to_mesh(
+				raw_data,
+				_mesh_lib
+			)
+
+			var chunk_col_faces: PackedVector3Array = raw_data.get(
+				"col_faces",
+				PackedVector3Array()
+			)
+
+			var chunk_shape := ConcavePolygonShape3D.new()
+			chunk_shape.backface_collision = true
+
+			if not chunk_col_faces.is_empty():
+				chunk_shape.set_faces(chunk_col_faces)
+
+			chunk_resources[chunk_coord] = {
+				"cells": chunk["cells"],
+				"mesh": chunk_mesh,
+				"shape": chunk_shape
+			}
+
+		# Расчёт массы и центра масс.
 		var total_mass := 0.0
 		var weighted_sum := Vector3.ZERO
+
 		for cell: Vector3i in cells.keys():
 			var block_def: BlockDef = Items_db.get_def_by_id(cells[cell])
 			var m: float = block_def.mass if block_def != null else 15.0
+
 			total_mass += m
 			weighted_sum += (Vector3(cell) * _cell_size) * m
 
 		_template_pool.append({
 			"cells": cells,
 			"cavity": data["cavity"],
+
+			# Старые ресурсы.
 			"mesh": mesh,
 			"shape": shape,
+
+			# Новые чанковые ресурсы.
+			"chunks": chunk_resources,
+
 			"shape_type": data["shape_type"],
 			"mass": maxf(total_mass, 10.0),
 			"com": weighted_sum / maxf(total_mass, 1.0),
@@ -183,9 +236,8 @@ func _on_template_baked(data: Dictionary) -> void:
 			"tier": data["tier"]
 		})
 
-
 	pool_progress.emit(_template_pool.size(), template_pool_size)
-	
+
 	if not _world_started and _next_template_idx >= template_pool_size:
 		_world_started = true
 		_spawn_starter_asteroid()
@@ -296,8 +348,8 @@ func _spawn_starter_asteroid() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = world_seed + 777
 	var starter_pos := Vector3(0.0, 2.0, -32.0)
-
-	var ast := _spawn_from_pool(starter_sec, starter_pos, 0, false, 0.1, rng)
+	var ast := _spawn_test_chain(starter_pos)
+	#var ast := _spawn_from_pool(starter_sec, starter_pos, 0, false, 0.1, rng)
 	if ast != null:
 		ast.name = "StarterAsteroid"
 
@@ -339,8 +391,7 @@ func _spawn_from_pool(sec: Vector3i, pos: Vector3, desired_tier: int, allow_hive
 	ast_body.rotation = Vector3(rng.randf_range(0, TAU), rng.randf_range(0, TAU), rng.randf_range(0, TAU))
 	add_child(ast_body)
 	ast_body.set_meta("asteroid_shape", chosen["shape_type"])
-	ast_body.setup_from_template(chosen["cells"], chosen["mesh"], chosen["shape"], _mesh_lib, _cell_size, chosen["mass"], chosen["com"])
-
+	ast_body.setup_from_template(chosen["cells"], chosen["chunks"], _mesh_lib, _cell_size, chosen["mass"], chosen["com"])
 		
 	if _loaded_sectors.has(sec):
 		_loaded_sectors[sec].append(ast_body)
@@ -407,3 +458,46 @@ func print_loaded_asteroid_coordinates() -> void:
 
 	print("Всего загружено астероидов: ", total)
 	print("======================================")
+	
+
+func _spawn_test_chain(pos: Vector3) -> VoxelAsteroid:
+	var sizes: Array[int] = [1, 2, 4, 8, 16, 32, 64]
+
+	var test_cells: Dictionary = {}
+	var current_x := 0
+
+	for size: int in sizes:
+		var y_start := -floori(float(size) / 2.0)
+		var z_start := -floori(float(size) / 2.0)
+
+		# Заполняем куб размером size x size x size
+		for x in range(current_x, current_x + size):
+			for y in range(y_start, y_start + size):
+				for z in range(z_start, z_start + size):
+					test_cells[Vector3i(x, y, z)] = _base_block_id
+
+		current_x += size
+
+		# Соединительный блок между кубами
+		if size != sizes.back():
+			var connector_y := y_start + floori(float(size) / 2.0)
+			var connector_z := z_start + floori(float(size) / 2.0)
+
+			test_cells[Vector3i(
+				current_x,
+				connector_y,
+				connector_z
+			)] = _base_block_id
+
+			current_x += 1
+
+	var ast := VoxelAsteroid.new()
+	ast.name = "TestChainAsteroid"
+	ast.position = pos
+
+	add_child(ast)
+	ast.setup(test_cells, _mesh_lib, _cell_size)
+
+	print("TEST CHAIN: cells = ", test_cells.size())
+
+	return ast
