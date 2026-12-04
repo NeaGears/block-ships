@@ -671,75 +671,183 @@ func _detach_fragment(fragment_cells_list: Array) -> void:
 	var frag_dict: Dictionary = {}
 	var frag_chunks: Dictionary = {}
 	var affected_chunks: Dictionary = {}
+	# Кэшируем вложенные словари ячеек: не ищем их через два уровня Dictionary
+	# на каждой итерации переноса.
+	var frag_chunk_cells_cache: Dictionary = {}
+	var source_chunk_cells_cache: Dictionary = {}
+	var source_chunk_found_cache: Dictionary = {}
 
 	var frag_mass := 0.0
 	var frag_weighted_sum := Vector3.ZERO
+	# Масса зависит только от типа блока, поэтому запрашиваем её из Items_db
+	# не для каждой клетки, а один раз для каждого item_id в этом фрагменте.
+	var mass_cache: Dictionary = {}
 
-	for cell: Vector3i in fragment_cells_list:
-		if not cells.has(cell):
+	# Этап 1: перенос клеток, распределение по чанкам и расчёт массы.
+	# Замеряем каждую 256-ю клетку и масштабируем результат для оценки всего цикла.
+	const PROFILE_SAMPLE_STRIDE := 256
+	var profile_samples := 0
+	var profile_has_us := 0
+	var profile_read_us := 0
+	var profile_def_us := 0
+	var profile_mass_pos_us := 0
+	var profile_chunk_coord_us := 0
+	var profile_frag_chunk_us := 0
+	var profile_frag_insert_us := 0
+	var profile_source_erase_us := 0
+	var profile_source_chunk_us := 0
+	var transfer_start := Time.get_ticks_usec()
+
+	for i in range(fragment_cells_list.size()):
+		var cell: Vector3i = fragment_cells_list[i]
+		var sampled := (i % PROFILE_SAMPLE_STRIDE) == 0
+		var t := 0
+		if sampled:
+			profile_samples += 1
+			t = Time.get_ticks_usec()
+		var exists := cells.has(cell)
+		if sampled:
+			profile_has_us += Time.get_ticks_usec() - t
+		if not exists:
 			continue
 
+		if sampled:
+			t = Time.get_ticks_usec()
 		var item_id: StringName = cells[cell]
-		frag_dict[cell] = item_id
+		if sampled:
+			profile_read_us += Time.get_ticks_usec() - t
 
-		var block_def: BlockDef = Items_db.get_def_by_id(item_id)
-		var m: float = block_def.mass if block_def != null else 15.0
+		if sampled:
+			t = Time.get_ticks_usec()
+		var m: float
+		if mass_cache.has(item_id):
+			m = mass_cache[item_id]
+		else:
+			var block_def: BlockDef = Items_db.get_def_by_id(item_id)
+			m = block_def.mass if block_def != null else 15.0
+			mass_cache[item_id] = m
+		if sampled:
+			profile_def_us += Time.get_ticks_usec() - t
 
+		if sampled:
+			t = Time.get_ticks_usec()
 		frag_mass += m
 		frag_weighted_sum += map_to_local(cell) * m
+		if sampled:
+			profile_mass_pos_us += Time.get_ticks_usec() - t
 
-		# Сразу распределяем клетку по чанкам нового астероида.
+		if sampled:
+			t = Time.get_ticks_usec()
 		var c_coord := _cell_to_chunk(cell)
+		if sampled:
+			profile_chunk_coord_us += Time.get_ticks_usec() - t
 
-		if not frag_chunks.has(c_coord):
-			frag_chunks[c_coord] = {
+		if sampled:
+			t = Time.get_ticks_usec()
+		var frag_chunk_cells: Dictionary
+		if frag_chunk_cells_cache.has(c_coord):
+			frag_chunk_cells = frag_chunk_cells_cache[c_coord]
+		else:
+			var frag_chunk: Dictionary = {
 				"cells": {},
 				"mesh_inst": null,
 				"col_shape": null
 			}
+			frag_chunks[c_coord] = frag_chunk
+			frag_chunk_cells = frag_chunk["cells"]
+			frag_chunk_cells_cache[c_coord] = frag_chunk_cells
+		if sampled:
+			profile_frag_chunk_us += Time.get_ticks_usec() - t
 
-		frag_chunks[c_coord]["cells"][cell] = item_id
+		if sampled:
+			t = Time.get_ticks_usec()
+		frag_dict[cell] = item_id
+		frag_chunk_cells[cell] = item_id
+		if sampled:
+			profile_frag_insert_us += Time.get_ticks_usec() - t
 
-		# Удаляем клетку из исходного астероида.
+		if sampled:
+			t = Time.get_ticks_usec()
 		cells.erase(cell)
+		if sampled:
+			profile_source_erase_us += Time.get_ticks_usec() - t
 
-		if _chunks.has(c_coord):
-			_chunks[c_coord]["cells"].erase(cell)
+		if sampled:
+			t = Time.get_ticks_usec()
+		var source_chunk_cells: Dictionary
+		if not source_chunk_found_cache.has(c_coord):
+			var source_chunk_exists := _chunks.has(c_coord)
+			source_chunk_found_cache[c_coord] = source_chunk_exists
+			if source_chunk_exists:
+				source_chunk_cells_cache[c_coord] = _chunks[c_coord]["cells"]
+		if source_chunk_found_cache[c_coord]:
+			source_chunk_cells = source_chunk_cells_cache[c_coord]
+			source_chunk_cells.erase(cell)
 			affected_chunks[c_coord] = true
+		if sampled:
+			profile_source_chunk_us += Time.get_ticks_usec() - t
+
+	var transfer_ms := (Time.get_ticks_usec() - transfer_start) / 1000.0
+	var scale := (float(fragment_cells_list.size()) / maxf(float(profile_samples), 1.0)) / 1000.0
+	print(
+		"Transfer profile estimated ms | samples: %d | has: %.2f | read: %.2f | material_cached: %.2f | mass+pos: %.2f | chunk_coord: %.2f | frag_chunk: %.2f | frag_insert: %.2f | source_erase: %.2f | source_chunk: %.2f" % [
+			profile_samples,
+			profile_has_us * scale,
+			profile_read_us * scale,
+			profile_def_us * scale,
+			profile_mass_pos_us * scale,
+			profile_chunk_coord_us * scale,
+			profile_frag_chunk_us * scale,
+			profile_frag_insert_us * scale,
+			profile_source_erase_us * scale,
+			profile_source_chunk_us * scale
+		]
+	)
+
+	# Этап 2: обновление агрегированной массы исходного астероида.
+	var mass_start := Time.get_ticks_usec()
 
 	var frag_com := Vector3.ZERO
-
 	if frag_mass > 0.0:
 		frag_com = frag_weighted_sum / frag_mass
 
 	_remove_mass_aggregate(frag_mass, frag_weighted_sum)
 
+	var mass_ms := (Time.get_ticks_usec() - mass_start) / 1000.0
+
+	# Этап 3: перестройка затронутых чанков исходного астероида.
 	var rebuild_start := Time.get_ticks_usec()
 
 	for c_coord: Vector3i in affected_chunks.keys():
 		_rebuild_single_chunk(c_coord)
 
-	print("Affected chunks rebuild: %.2f ms, chunks: %d" % [
-		(Time.get_ticks_usec() - rebuild_start) / 1000.0,
-		affected_chunks.size()
-	])
+	var rebuild_ms := (Time.get_ticks_usec() - rebuild_start) / 1000.0
 
 	if frag_dict.is_empty():
+		print("Fragment detach | transfer: %.2f ms | mass: %.2f ms | rebuild: %.2f ms | empty fragment" % [
+			transfer_ms, mass_ms, rebuild_ms
+		])
 		return
 
 	var parent_node := get_parent()
-
 	if parent_node == null:
 		return
 
 	var priority_cell: Vector3i = fragment_cells_list[0]
 	var priority_chunk := _cell_to_chunk(priority_cell)
 
+	# Этап 4: создание узла фрагмента и добавление в сцену.
+	var node_start := Time.get_ticks_usec()
+
 	var fragment := VoxelAsteroid.new()
 	fragment.name = name + "_Frag"
 	fragment.global_transform = global_transform
-
 	parent_node.add_child(fragment)
+
+	var node_ms := (Time.get_ticks_usec() - node_start) / 1000.0
+
+	# Этап 5: передача данных и немедленная сборка приоритетного чанка.
+	var setup_start := Time.get_ticks_usec()
 
 	fragment.setup_from_prebuilt_chunks(
 		frag_dict,
@@ -751,12 +859,12 @@ func _detach_fragment(fragment_cells_list: Array) -> void:
 		priority_chunk
 	)
 
-	print("Fragment setup: %.2f ms" % [
-		(Time.get_ticks_usec() - detach_start) / 1000.0
-	])
+	var setup_ms := (Time.get_ticks_usec() - setup_start) / 1000.0
+
+	# Этап 6: придание движения и перенос паразитов.
+	var post_start := Time.get_ticks_usec()
 
 	var push_dir := (fragment.center_of_mass - center_of_mass).normalized()
-
 	if push_dir.length_squared() < 0.01:
 		push_dir = Vector3.UP
 
@@ -764,21 +872,36 @@ func _detach_fragment(fragment_cells_list: Array) -> void:
 	var speed := clampf(80.0 / maxf(fragment.mass, 50.0), 0.25, 0.85)
 
 	fragment._drift_velocity = world_push_dir * speed
-
 	fragment._angular_drift = Vector3(
 		randf_range(-0.06, 0.06),
 		randf_range(-0.06, 0.06),
 		randf_range(-0.06, 0.06)
 	)
-
 	fragment.set_process(true)
 
 	for child in get_children():
 		if child is SpaceParasite and is_instance_valid(child):
 			var p_cell := local_to_map(child.position)
-
 			if frag_dict.has(p_cell) or child.get("dormant_cell") in frag_dict:
 				reparent_parasite(child, fragment)
+
+	var post_ms := (Time.get_ticks_usec() - post_start) / 1000.0
+	var total_ms := (Time.get_ticks_usec() - detach_start) / 1000.0
+
+	print(
+		"Fragment detach | cells: %d | chunks: %d | affected: %d | transfer: %.2f ms | mass: %.2f ms | rebuild: %.2f ms | node: %.2f ms | setup: %.2f ms | post: %.2f ms | TOTAL: %.2f ms" % [
+			frag_dict.size(),
+			frag_chunks.size(),
+			affected_chunks.size(),
+			transfer_ms,
+			mass_ms,
+			rebuild_ms,
+			node_ms,
+			setup_ms,
+			post_ms,
+			total_ms
+		]
+	)
 
 func reparent_parasite(parasite: Node3D, new_ast: VoxelAsteroid) -> void:
 	var old_local_pos := parasite.position
