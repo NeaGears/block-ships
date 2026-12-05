@@ -27,7 +27,7 @@ var selected_engine_pos: Vector3i = Vector3i.ZERO
 var engine_groups: Dictionary = {}
 var piloted_ship: RigidBody3D = null
 var cockpit_look_angles: Vector2 = Vector2.ZERO
-var selected_engine_grid: GridMap = null
+var selected_engine_grid: Node3D = null
 const MOUSE_SENSITIVITY := 0.003
 var status_timer: float = 0.0
 var game_hud: GameHUD = null
@@ -519,28 +519,41 @@ func _get_build_placement() -> Dictionary:
 
 func _try_select_engine() -> void:
 	build_ray.force_raycast_update()
-	if build_ray.is_colliding() and build_ray.get_collider() is GridMap:
-		var target_grid: GridMap = build_ray.get_collider()
-		var hit_pos = build_ray.get_collision_point()
-		var hit_normal = build_ray.get_collision_normal()
-		var hit_world = hit_pos - hit_normal * 0.1
-		var grid_pos = target_grid.local_to_map(target_grid.to_local(hit_world))
-		
-		if Items_db.items_registry.get_item_id_for_mesh_index(target_grid.get_cell_item(grid_pos)) == &"base:engine":
-			selected_engine_grid = target_grid
-			selected_engine_pos = grid_pos
-			has_selected_engine = true
-			config_panel.visible = true
-			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-		else:
-			#print("Это не двигатель.")
-			pass
+	if not build_ray.is_colliding():
+		return
+
+	var target := build_ray.get_collider() as Node3D
+	if not (target is GridMap) and not (target is VoxelAsteroid):
+		return
+
+	var hit_pos: Vector3 = build_ray.get_collision_point()
+	var hit_normal: Vector3 = build_ray.get_collision_normal()
+	var hit_world := hit_pos - hit_normal * 0.1
+	var grid_pos: Vector3i = target.local_to_map(target.to_local(hit_world))
+
+	var item_id: StringName = &""
+	if target is GridMap:
+		var mesh_idx := (target as GridMap).get_cell_item(grid_pos)
+		if mesh_idx != GridMap.INVALID_CELL_ITEM:
+			item_id = Items_db.items_registry.get_item_id_for_mesh_index(mesh_idx)
+	else:
+		item_id = (target as VoxelAsteroid).get_cell_item_id(grid_pos)
+
+	if item_id == &"base:engine":
+		selected_engine_grid = target
+		selected_engine_pos = grid_pos
+		has_selected_engine = true
+		config_panel.visible = true
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 func _on_group_selected(group_idx: int) -> void:
 	if has_selected_engine and is_instance_valid(selected_engine_grid):
-		var groups := _get_grid_engine_groups(selected_engine_grid)
-		groups[selected_engine_pos] = group_idx
-		#print("Двигатель ", selected_engine_pos, " назначен на группу ", group_idx)
+		if selected_engine_grid is VoxelAsteroid:
+			(selected_engine_grid as VoxelAsteroid).set_engine_group(selected_engine_pos, group_idx)
+		else:
+			var groups := _get_grid_engine_groups(selected_engine_grid)
+			groups[selected_engine_pos] = group_idx
+
 		config_panel.visible = false
 		has_selected_engine = false
 		selected_engine_grid = null
@@ -658,9 +671,12 @@ func align_to_normal(hit_normal: Vector3) -> Basis:
 
 	
 func _get_grid_engine_groups(grid) -> Dictionary:
+	if grid is VoxelAsteroid:
+		return (grid as VoxelAsteroid).engine_groups
+
 	if not (grid is GridMap):
 		return {}
-	
+
 	if not grid.has_meta("engine_groups"):
 		grid.set_meta("engine_groups", {})
 	return grid.get_meta("engine_groups")
@@ -852,12 +868,14 @@ func _place_block() -> void:
 		# VoxelAsteroid реализует совместимый set_cell_item(cell, mesh_index).
 		target.set_cell_item(new_grid_pos, current_block_index)
 
-	if target.has_method("sync_cell_behavior"):
-		target.sync_cell_behavior(new_grid_pos)
-
-	if current_block_id == &"base:engine" and target is GridMap:
+	# Назначаем двигателю группу по умолчанию до создания его поведения.
+	# Для астероида это также гарантирует, что ThrusterInstance сразу получит группу.
+	if current_block_id == &"base:engine":
 		var groups := _get_grid_engine_groups(target)
 		groups[new_grid_pos] = 0
+
+	if target.has_method("sync_cell_behavior"):
+		target.sync_cell_behavior(new_grid_pos)
 
 	inventory_ui.consume_item(current_block_id, 1)
 
