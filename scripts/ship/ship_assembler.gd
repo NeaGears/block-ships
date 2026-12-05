@@ -217,3 +217,41 @@ func _find_nearest_free_offset(
 				queue.append(next_offset)
 				
 	return Vector3i.ZERO
+	
+func _get_block_data(source: Node3D, cell: Vector3i) -> Dictionary:
+	var item_id: StringName
+	var basis := Basis.IDENTITY
+
+	if source is GridMap:
+		var grid := source as GridMap
+		var mesh_idx := grid.get_cell_item(cell)
+
+		if mesh_idx == GridMap.INVALID_CELL_ITEM:
+			return {}
+
+		item_id = Items_db.items_registry.get_item_id_for_mesh_index(mesh_idx)
+		basis = grid.get_cell_item_basis(cell)
+
+	elif source is VoxelAsteroid:
+		var asteroid := source as VoxelAsteroid
+		item_id = asteroid.get_cell_item_id(cell)
+
+		if item_id == &"":
+			return {}
+	else:
+		return {}
+
+	var cell_size: Vector3
+	if source is GridMap:
+		cell_size = (source as GridMap).cell_size
+	else:
+		cell_size = (source as VoxelAsteroid).cell_size
+
+	return {
+	"cell": cell,
+	"item_id": item_id,
+	"pos": source.map_to_local(cell),
+	"basis": basis,
+	"groups": [],
+	"behavior_state": {}
+	}

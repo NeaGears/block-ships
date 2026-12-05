@@ -35,6 +35,36 @@ var block_hp: Dictionary = {} # Vector3i -> float
 var engine_groups_data: Dictionary = {}
 var calculated_com: Vector3 = Vector3.ZERO
 
+func setup(ship_grid: GridMap, cells: Array) -> void:
+	var blocks_data: Array[Dictionary] = []
+
+	for cell: Vector3i in cells:
+		var mesh_idx := ship_grid.get_cell_item(cell)
+
+		if mesh_idx == GridMap.INVALID_CELL_ITEM:
+			continue
+
+		var item_id: StringName = Items_db.items_registry.get_item_id_for_mesh_index(mesh_idx)
+
+		if item_id == &"":
+			continue
+
+		blocks_data.append({
+			"cell": cell,
+			"item_id": item_id,
+			"pos": ship_grid.map_to_local(cell),
+			"basis": ship_grid.get_cell_item_basis(cell),
+			"groups": engine_groups_data.get(cell, []),
+			"behavior_state": saved_behaviors_data.get(cell, {})
+		})
+
+	# Вызываем один раз после завершения цикла
+	setup_from_data(
+		blocks_data,
+		ship_grid.mesh_library,
+		ship_grid.cell_size
+	)
+
 func get_behavior_at(cell: Vector3i) -> BlockBehaviorInstance:
 	return behavior_registry.get_behavior(cell)
 
@@ -66,9 +96,13 @@ func _ready() -> void:
 	contact_monitor = true
 	max_contacts_reported = 8
 
-func setup(ship_grid: GridMap, cells: Array) -> void:
-	var mesh_lib := ship_grid.mesh_library
-	_cached_cell_size = ship_grid.cell_size
+
+func setup_from_data(
+	blocks_data: Array[Dictionary],
+	mesh_lib: MeshLibrary,
+	cell_size: Vector3
+) -> void:
+	_cached_cell_size = cell_size
 	var total_mass := 0.0
 	var weighted_pos_sum := Vector3.ZERO
 
@@ -81,87 +115,92 @@ func setup(ship_grid: GridMap, cells: Array) -> void:
 		_combined_glass_mesh.queue_free()
 		_combined_glass_mesh = null
 
-	# 1. Считаем точный центр масс
-	for cell in cells:
-		var mesh_idx := ship_grid.get_cell_item(cell)
-		if mesh_idx == GridMap.INVALID_CELL_ITEM:
-			continue
+	# 1. Считаем центр масс
+	for block in blocks_data:
+		var item_id: StringName = block["item_id"]
+		var local_pos: Vector3 = block["pos"]
 
-		var local_pos := ship_grid.map_to_local(cell)
-		var mass_item_id := Items_db.items_registry.get_item_id_for_mesh_index(mesh_idx)
-		var mass_block_def := Items_db.get_def_by_id(mass_item_id)
-		if mass_block_def == null:
-			continue
-		var block_mass := mass_block_def.mass
-
-		total_mass += block_mass
-		weighted_pos_sum += local_pos * block_mass
-
-	calculated_com = weighted_pos_sum / max(total_mass, 1.0)
-
-	# 2. Создаём визуал, коллизии и подключаем модули поведения
-	for cell in cells:
-		var mesh_idx := ship_grid.get_cell_item(cell)
-		if mesh_idx == GridMap.INVALID_CELL_ITEM:
-			continue
-
-		var local_pos := ship_grid.map_to_local(cell)
-		var basis := ship_grid.get_cell_item_basis(cell)
-		var item_id := Items_db.items_registry.get_item_id_for_mesh_index(mesh_idx)
-		if item_id == &"":
-			continue
 		var block_def := Items_db.get_def_by_id(item_id)
 		if block_def == null:
 			continue
+
+		var block_mass: float = block_def.mass
+		total_mass += block_mass
+		weighted_pos_sum += local_pos * block_mass
+
+	if total_mass > 0.0:
+		calculated_com = weighted_pos_sum / total_mass
+	else:
+		calculated_com = Vector3.ZERO
+
+	# 2. Создаём визуал, коллизии и поведение блоков
+	for block in blocks_data:
+		var cell: Vector3i = block["cell"]
+		var item_id: StringName = block["item_id"]
+		var local_pos: Vector3 = block["pos"]
+		var basis: Basis = block.get("basis", Basis.IDENTITY)
+
+		var assigned_groups = block.get("groups", [])
+		if assigned_groups is int:
+			assigned_groups = [assigned_groups]
+
+		var saved_state: Dictionary = block.get("behavior_state", {})
+
+		if item_id == &"":
+			continue
+
+		var block_def := Items_db.get_def_by_id(item_id)
+		if block_def == null:
+			continue
+
+		# Получаем индекс блока в общей MeshLibrary
+		var mesh_idx: int = Items_db.items_registry.get_mesh_index(item_id)
+		if mesh_idx == GridMap.INVALID_CELL_ITEM:
+			push_warning("Ship: неизвестный индекс MeshLibrary для блока " + str(item_id))
+			continue
+
 		var cell_transform := Transform3D(basis, local_pos)
 
-		var assigned_groups = engine_groups_data.get(cell, 0)
-		if assigned_groups is int:
-			assigned_groups = Array([assigned_groups])
-
-		block_data.append({
-			"cell": cell,
-			"pos": local_pos,
-			"item_id": item_id,
-			"basis": basis,
-			"groups": assigned_groups.duplicate()
-		})
-
-		# Для стекла не создаём отдельный куб (оно объединится в единое окно ниже), но запоминаем материал
 		var mesh_inst: MeshInstance3D = null
-		#if item_id == &"base:window":
-			#if _cached_glass_mat == null:
-				#var w_mesh := mesh_lib.get_item_mesh(mesh_idx)
-				#if w_mesh != null and w_mesh.get_surface_count() > 0:
-					#_cached_glass_mat = w_mesh.surface_get_material(0)
-		#else:
 		mesh_inst = MeshInstance3D.new()
 		mesh_inst.mesh = mesh_lib.get_item_mesh(mesh_idx)
+
+		if mesh_inst.mesh == null:
+			mesh_inst.queue_free()
+			continue
+
 		mesh_inst.transform = cell_transform
 		add_child(mesh_inst)
 
 		var col_inst: CollisionShape3D = null
 		var shapes := mesh_lib.get_item_shapes(mesh_idx)
+
 		if shapes.size() > 0:
 			col_inst = CollisionShape3D.new()
 			col_inst.shape = shapes.front()
 			col_inst.transform = cell_transform
 			add_child(col_inst)
 
-		# Сохраняем меш, коллизию и стартовую прочность для системы повреждений
-		block_data.back()["mesh"] = mesh_inst
-		block_data.back()["col"] = col_inst
+		# Сохраняем данные блока
+		block_data.append({
+			"cell": cell,
+			"pos": local_pos,
+			"item_id": item_id,
+			"basis": basis,
+			"groups": assigned_groups.duplicate(),
+			"mesh": mesh_inst,
+			"col": col_inst
+		})
+
 		block_hp[cell] = block_def.max_hp
 
-		if item_id == &"base:wire" and mesh_inst != null:
+		if item_id == &"base:wire":
 			wire_meshes[cell] = mesh_inst
 
-		# Универсальная инициализация поведения блока (кокпит, двигатель, шлюз, бур, экстрактор)
-		var def := block_def
-		if def != null and def.behavior != null:
-			var saved_state: Dictionary = saved_behaviors_data.get(cell, {})
+		# Инициализируем поведение блока
+		if block_def.behavior != null:
 			var b_inst := behavior_factory.create(
-				def.behavior,
+				block_def.behavior,
 				self,
 				self,
 				cell,
@@ -176,9 +215,6 @@ func setup(ship_grid: GridMap, cells: Array) -> void:
 			if b_inst != null:
 				behavior_registry.register(cell, b_inst)
 
-	# Строим объединённое панорамное окно с общей рамкой по внешнему контуру
-	#_rebuild_combined_glass()
-
 	# 3. Физика
 	mass = max(total_mass, 1.0)
 	gravity_scale = 0.0
@@ -187,6 +223,7 @@ func setup(ship_grid: GridMap, cells: Array) -> void:
 	center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM
 	center_of_mass = calculated_com
 
+	# 4. Энергосеть
 	if power_grid == null:
 		power_grid = ShipPowerGrid.new()
 		power_grid.name = "PowerGrid"
@@ -196,10 +233,9 @@ func setup(ship_grid: GridMap, cells: Array) -> void:
 	var cells_map: Dictionary = {}
 	for b in block_data:
 		cells_map[b["cell"]] = b["item_id"]
+
 	power_grid.rebuild_from_cells(cells_map)
 	_update_power_visuals()
-
-	#print("=== СБОРКА ЗАВЕРШЕНА | Кабина: ", has_cockpit, " | Генераторов: ", power_grid.active_generators.size(), " | Запитано двигателей: ", power_grid.powered_engines.size(), " ===")
 
 func _rebuild_combined_glass() -> void:
 	if is_instance_valid(_combined_glass_mesh):

@@ -62,9 +62,9 @@ class DragSlotPanel extends PanelContainer:
 		vbox.add_child(lbl)
 
 		var holder := Control.new()
-		holder.z_index = 10
+		holder.z_index = 100
 		holder.add_child(preview)
-		preview.z_index = 10
+		preview.z_index = 100
 		preview.position = -preview.custom_minimum_size / 2.0
 		set_drag_preview(holder)
 

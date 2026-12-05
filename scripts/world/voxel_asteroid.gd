@@ -9,7 +9,8 @@ const NEIGHBOR_DIRS: Array[Vector3i] = [
 var _drift_velocity: Vector3 = Vector3.ZERO
 var _angular_drift: Vector3 = Vector3.ZERO
 const CHUNK_SIZE := 8
-
+var behavior_registry := BlockBehaviorRegistry.new()
+var behavior_factory := BlockBehaviorFactory.new()
 var cells: Dictionary = {}          # Vector3i -> Static item ID
 var _mesh_lib: MeshLibrary
 var cell_size: Vector3 = Vector3.ONE
@@ -412,6 +413,7 @@ func set_cell_item_id(cell: Vector3i, item_id: StringName) -> void:
 		if not cells.has(cell):
 			return
 		var old_id: StringName = cells[cell]
+		behavior_registry.remove(cell, true)
 
 
 		cells.erase(cell)
@@ -446,7 +448,11 @@ func set_cell_item_id(cell: Vector3i, item_id: StringName) -> void:
 			_adjust_mass_incremental(cell, -(old_def.mass if old_def != null else 15.0))
 		var new_def: BlockDef = Items_db.get_def_by_id(item_id)
 		_adjust_mass_incremental(cell, new_def.mass if new_def != null else 15.0)
+		if old_id != item_id:
+			if old_id != &"":
+				behavior_registry.remove(cell)
 
+			sync_cell_behavior(cell)
 		_update_affected_chunks(cell, c_coord)
 
 
@@ -877,3 +883,63 @@ func reparent_parasite(parasite: Node3D, new_ast: VoxelAsteroid) -> void:
 	parasite.position = old_local_pos
 	if "dormant_grid" in parasite:
 		parasite.set("dormant_grid", new_ast)
+
+func get_mesh_library() -> MeshLibrary:
+	return _mesh_lib
+	
+func extract_cells_for_ship(ship_cells: Array[Vector3i]) -> void:
+	for cell in ship_cells:
+		cells.erase(cell)
+
+	_cells_version += 1
+
+	# После успешной сборки старый астероид больше не нужен.
+	queue_free()
+	
+func get_behavior_at(cell: Vector3i) -> BlockBehaviorInstance:
+	return behavior_registry.get_behavior(cell)
+
+
+func sync_cell_behavior(cell: Vector3i, saved_state: Dictionary = {}) -> void:
+	var item_id := get_cell_item_id(cell)
+	var block_def: BlockDef = Items_db.get_def_by_id(item_id)
+
+	if block_def == null or block_def.behavior == null:
+		behavior_registry.remove(cell)
+		return
+
+	# Не создаём повторно уже существующее поведение.
+	if behavior_registry.has_behavior(cell):
+		return
+
+	var instance := behavior_factory.create(
+		block_def.behavior,
+		self,
+		self,
+		cell,
+		map_to_local(cell),
+		Basis.IDENTITY,
+		null,
+		null,
+		{},
+		saved_state
+	)
+
+	if instance != null:
+		behavior_registry.register(cell, instance)
+
+
+func interact_at(
+	world_hit_pos: Vector3,
+	world_normal: Vector3,
+	interactor: Node = null
+) -> bool:
+	var inside_world := world_hit_pos - world_normal * 0.1
+	var local_pos := to_local(inside_world)
+	var cell := local_to_map(local_pos)
+
+	var instance := behavior_registry.get_behavior(cell)
+	if instance != null:
+		return instance.interact(interactor)
+
+	return false
