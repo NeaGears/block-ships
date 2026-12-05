@@ -89,6 +89,8 @@ const LARGE_SHIP_WARNING_BLOCK_COUNT := 1000
 var _launch_warning_dialog: ConfirmationDialog
 var _pending_launch_source: Node3D
 var _pending_launch_cell: Vector3i
+var _player_process_mode_before_launch_warning: int = Node.PROCESS_MODE_INHERIT
+var _mouse_mode_before_launch_warning: int = Input.MOUSE_MODE_CAPTURED
 
 func _launch_ship() -> void:
 	build_ray.force_raycast_update()
@@ -148,17 +150,41 @@ func _show_large_ship_warning(block_count: int) -> void:
 		_launch_warning_dialog.ok_button_text = "Запустить"
 		_launch_warning_dialog.cancel_button_text = "Отмена"
 		_launch_warning_dialog.confirmed.connect(_on_large_ship_launch_confirmed)
+		_launch_warning_dialog.canceled.connect(_on_large_ship_launch_cancelled)
+		_launch_warning_dialog.close_requested.connect(_on_large_ship_launch_cancelled)
+		_launch_warning_dialog.min_size = Vector2i(560, 220)
 		add_child(_launch_warning_dialog)
 
-	_launch_warning_dialog.dialog_text = "Конструкция содержит %d блоков. Сборка и запуск такого корабля могут вызвать сильное падение производительности, зависание игры или нестабильную работу. Продолжить?" % block_count
-	_launch_warning_dialog.popup_centered()
+	_launch_warning_dialog.dialog_text = "Конструкция содержит %d блоков.\\n\\nСборка и запуск такого корабля могут вызвать сильное падение производительности, зависание игры или нестабильную работу.\\n\\nПродолжить?" % block_count
+
+	# Пока окно открыто, игрок не двигается и не получает клавиатурный ввод.
+	if player != null:
+		_player_process_mode_before_launch_warning = player.process_mode
+		player.process_mode = Node.PROCESS_MODE_DISABLED
+	_mouse_mode_before_launch_warning = Input.mouse_mode
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	_launch_warning_dialog.popup_centered(Vector2i(560, 220))
+
+
+func _restore_input_after_launch_warning() -> void:
+	if player != null and is_instance_valid(player):
+		player.process_mode = _player_process_mode_before_launch_warning
+	Input.mouse_mode = _mouse_mode_before_launch_warning
 
 
 func _on_large_ship_launch_confirmed() -> void:
-	if not is_instance_valid(_pending_launch_source):
-		return
-	_assemble_ship_from_source(_pending_launch_source, _pending_launch_cell)
+	var source := _pending_launch_source
+	var cell := _pending_launch_cell
 	_pending_launch_source = null
+	_restore_input_after_launch_warning()
+	if not is_instance_valid(source):
+		return
+	_assemble_ship_from_source(source, cell)
+
+
+func _on_large_ship_launch_cancelled() -> void:
+	_pending_launch_source = null
+	_restore_input_after_launch_warning()
 
 
 func _assemble_ship_from_source(source: Node3D, target_cell: Vector3i) -> void:
@@ -378,7 +404,13 @@ func _on_multitool_progress_updated(ratio: float) -> void:
 		mining_ring.progress = ratio
 
 func _input(event: InputEvent) -> void:
-	
+	# Во время предупреждения пропускаем только мышь, чтобы кнопки окна
+	# оставались доступными, а клавиатура не управляла ни игроком, ни диалогом.
+	if _launch_warning_dialog != null and _launch_warning_dialog.visible:
+		if not (event is InputEventMouse):
+			get_viewport().set_input_as_handled()
+		return
+
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.keycode == KEY_F5:
 			var err: Error = SaveManager.save_game(player, inventory_ui)
