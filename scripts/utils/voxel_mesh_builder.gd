@@ -323,7 +323,7 @@ static func _get_material_for_item(item_id: StringName, mesh_lib: MeshLibrary) -
 
 	return mat
 
-static func build_chunk_buffers(target_cells: Dictionary, all_cells: Dictionary, cell_size: Vector3 = Vector3.ONE) -> Dictionary:
+static func build_chunk_buffers(target_cells: Dictionary, all_cells: Dictionary, cell_size: Vector3 = Vector3.ONE, excluded_cells: Dictionary = {}) -> Dictionary:
 	var buffers: Dictionary = {}
 	var col_faces := PackedVector3Array()
 	if target_cells.is_empty():
@@ -334,6 +334,8 @@ static func build_chunk_buffers(target_cells: Dictionary, all_cells: Dictionary,
 
 
 	for cell: Vector3i in target_cells.keys():
+		if excluded_cells.has(cell):
+			continue
 		var item_id: StringName = target_cells[cell]
 		var block_center := Vector3(cell) * cell_size
 		var uv_mode: int = _uv_mode_cache.get(item_id, BlockDef.UVMode.PER_BLOCK)
