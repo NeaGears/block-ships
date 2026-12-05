@@ -1,0 +1,10 @@
+[gd_resource type="BoxMesh" format=3 uid="uid://dtf8yf3drxd8d"]
+
+[ext_resource type="Texture2D" uid="uid://xm3k0w41n8yk" path="res://block_assets/window.png" id="1_ogqub"]
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_0svpt"]
+transparency = 1
+albedo_texture = ExtResource("1_ogqub")
+
+[resource]
+material = SubResource("StandardMaterial3D_0svpt")

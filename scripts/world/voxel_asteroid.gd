@@ -269,16 +269,16 @@ func _rebuild_single_chunk(c_coord: Vector3i) -> void:
 		return
 
 	# 1. Построение геометрических буферов
-	var t0 := Time.get_ticks_usec()
+
 	var raw_data := VoxelMeshBuilder.build_chunk_buffers(c_cells, cells, cell_size)
-	var t1 := Time.get_ticks_usec()
+
 
 	# 2. Сборка ArrayMesh
 	var arr_mesh := VoxelMeshBuilder.commit_buffers_to_mesh(raw_data, _mesh_lib)
-	var t2 := Time.get_ticks_usec()
+
 
 	# 3. Обновление MeshInstance3D
-	var t_node_start := Time.get_ticks_usec()
+
 
 	var mesh_inst: MeshInstance3D = chunk["mesh_inst"]
 	if mesh_inst == null or not is_instance_valid(mesh_inst):
@@ -290,19 +290,19 @@ func _rebuild_single_chunk(c_coord: Vector3i) -> void:
 		add_child(mesh_inst)
 		chunk["mesh_inst"] = mesh_inst
 
-	var t_node_created := Time.get_ticks_usec()
+
 
 	mesh_inst.mesh = arr_mesh
-	var t_mesh_assigned := Time.get_ticks_usec()
+
 
 	var chunk_min := Vector3(c_coord * CHUNK_SIZE) * cell_size - cell_size
 	var chunk_size := Vector3.ONE * (float(CHUNK_SIZE) + 2.0) * cell_size
 	mesh_inst.custom_aabb = AABB(chunk_min, chunk_size)
 
-	var t_aabb := Time.get_ticks_usec()
+
 
 	# 4. Подготовка CollisionShape3D
-	var t_col_node_start := Time.get_ticks_usec()
+
 
 	var col_shape: CollisionShape3D = chunk["col_shape"]
 	if col_shape == null or not is_instance_valid(col_shape):
@@ -311,60 +311,27 @@ func _rebuild_single_chunk(c_coord: Vector3i) -> void:
 		add_child(col_shape)
 		chunk["col_shape"] = col_shape
 
-	var t_col_node_created := Time.get_ticks_usec()
+
 
 	# 5. Создание физической формы
 	var col_faces: PackedVector3Array = raw_data.get("col_faces", PackedVector3Array())
 
-	var t_shape_start := Time.get_ticks_usec()
-	var t_shape_created := t_shape_start
-	var t_shape_assigned := t_shape_start
+
+
 
 	if not col_faces.is_empty():
 		var trimesh := ConcavePolygonShape3D.new()
 		trimesh.backface_collision = true
 		trimesh.set_faces(col_faces)
 
-		t_shape_created = Time.get_ticks_usec()
+
 
 		col_shape.shape = trimesh
 
-		t_shape_assigned = Time.get_ticks_usec()
+
 	else:
 		col_shape.shape = null
-		t_shape_assigned = Time.get_ticks_usec()
 
-	# 6. Итоговая статистика
-	print(
-		"Chunk %s | Cells: %d | Faces: %d" % [
-			str(c_coord),
-			c_cells.size(),
-			col_faces.size() / 3
-		]
-	)
-
-	print(
-		"Buffers: %.2f ms | Mesh commit: %.2f ms" % [
-			(t1 - t0) / 1000.0,
-			(t2 - t1) / 1000.0
-		]
-	)
-
-	print(
-		"Mesh node: %.2f ms | Mesh assign: %.2f ms | AABB: %.2f ms" % [
-			(t_node_created - t_node_start) / 1000.0,
-			(t_mesh_assigned - t_node_created) / 1000.0,
-			(t_aabb - t_mesh_assigned) / 1000.0
-		]
-	)
-
-	print(
-		"Collider node: %.2f ms | set_faces: %.2f ms | Shape assign: %.2f ms" % [
-			(t_col_node_created - t_col_node_start) / 1000.0,
-			(t_shape_created - t_shape_start) / 1000.0,
-			(t_shape_assigned - t_shape_created) / 1000.0
-		]
-	)
 
 
 func _recalculate_mass_and_com() -> void:

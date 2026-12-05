@@ -1,0 +1,10 @@
+[gd_resource type="StandardMaterial3D" format=3 uid="uid://ba6r0x4qf1a3w"]
+
+[ext_resource type="Texture2D" uid="uid://bn2u3i3dab2se" path="res://block_assets/engine_tex.png" id="1_1wau8"]
+[ext_resource type="Texture2D" uid="uid://dayfhsxffjheq" path="res://engine_tex.png" id="2_gimp1"]
+
+[resource]
+albedo_texture = ExtResource("1_1wau8")
+emission_enabled = true
+emission_texture = ExtResource("2_gimp1")
+texture_filter = 0

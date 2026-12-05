@@ -1,6 +1,11 @@
 class_name BlockDef
 extends Resource
+enum UVMode {
+	PER_BLOCK,
+	CONTINUOUS
+}
 
+@export var uv_mode: UVMode = UVMode.PER_BLOCK
 @export var id: StringName = &""             # Канонический Static ID: &"base:hull", &"base:engine"
 @export var display_name: String = ""        # Имя для UI / подсказок
 @export var mass: float = 10.0               # Масса блока

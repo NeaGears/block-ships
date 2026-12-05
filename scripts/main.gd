@@ -427,13 +427,6 @@ func _input(event: InputEvent) -> void:
 
 
 func _process(_delta: float) -> void:
-	if _delta > 0.03:
-		var nodes := get_tree().get_node_count()
-		var phys_3d := Performance.get_monitor(Performance.PHYSICS_3D_ACTIVE_OBJECTS)
-		var draw_calls := Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)
-		var vram_mb := Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / (1024.0 * 1024.0)
-		#print("ФРИЗ %.0f мс | Узлов: %d | Физ.тел: %d | DrawCalls: %d | VRAM: %.1f МБ" % [_delta * 1000.0, nodes, phys_3d, draw_calls, vram_mb])
-	
 	if piloted_ship != null or is_config_mode or is_idle_mode or is_tool_mode or (inventory_ui != null and inventory_ui.is_bag_open):
 		ghost_block.visible = false
 		if is_tool_mode and multitool != null and piloted_ship == null:
@@ -441,12 +434,7 @@ func _process(_delta: float) -> void:
 		return
 	if status_timer > 0.0:
 		status_timer -= _delta
-	if piloted_ship != null or is_config_mode:
-		ghost_block.visible = false
-		return
-		
-	build_ray.force_raycast_update()
-	# Проверяем, выбран ли устанавливаемый блок: пустой Static ID означает отсутствие выбора.
+
 	var active_block_id: StringName = inventory_ui.get_active_block_id() if inventory_ui != null else &""
 	if active_block_id == &"":
 		_update_ghost_block_visual(&"")
@@ -454,44 +442,59 @@ func _process(_delta: float) -> void:
 
 	_update_ghost_block_visual(active_block_id)
 	build_ray.force_raycast_update()
-	
-	var target_grid: GridMap = grid_map
-	var grid_pos: Vector3i
-	var is_hit_surface: bool = false
-	var local_normal: Vector3 = Vector3.UP
 
-	if build_ray.is_colliding() and build_ray.get_collider() is GridMap:
-		target_grid = build_ray.get_collider()
-		is_hit_surface = true
-		var hit_pos: Vector3 = build_ray.get_collision_point()
-		var hit_normal: Vector3 = build_ray.get_collision_normal()
-		
-		local_normal = (target_grid.global_transform.basis.inverse() * hit_normal).round()
-		var hit_world: Vector3 = hit_pos - hit_normal * 0.1
-		var hit_grid: Vector3i = target_grid.local_to_map(target_grid.to_local(hit_world))
-		grid_pos = hit_grid + Vector3i(local_normal)
-	else:
-		var target_world: Vector3 = build_ray.global_position + (-build_ray.global_transform.basis.z) * abs(build_ray.target_position.z)
-		grid_pos = target_grid.local_to_map(target_grid.to_local(target_world))
+	var placement := _get_build_placement()
+	var target: Node3D = placement["target"]
+	var grid_pos: Vector3i = placement["cell"]
+	var is_hit_surface: bool = placement["hit"]
+	var local_normal: Vector3 = placement["normal"]
 
 	var lib_item_basis := Basis.IDENTITY
 	var mesh_index := Items_db.items_registry.get_mesh_index(active_block_id)
-	if target_grid.mesh_library != null and mesh_index >= 0:
-		lib_item_basis = target_grid.mesh_library.get_item_mesh_transform(mesh_index).basis
+	if target is GridMap and target.mesh_library != null and mesh_index >= 0:
+		lib_item_basis = target.mesh_library.get_item_mesh_transform(mesh_index).basis
+	elif grid_map.mesh_library != null and mesh_index >= 0:
+		lib_item_basis = grid_map.mesh_library.get_item_mesh_transform(mesh_index).basis
 
-	var cell_basis: Basis = _calc_block_local_basis(target_grid, active_block_id, is_hit_surface, local_normal)
-
+	var cell_basis: Basis = _calc_block_local_basis(target, active_block_id, is_hit_surface, local_normal)
 	ghost_block.global_transform = Transform3D(
-		target_grid.global_transform.basis * cell_basis * lib_item_basis,
-		target_grid.to_global(target_grid.map_to_local(grid_pos))
+		target.global_transform.basis * cell_basis * lib_item_basis,
+		target.to_global(target.map_to_local(grid_pos))
 	)
 
 	if inventory_ui != null:
 		_update_ghost_overlay_color(active_block_id)
-
 	ghost_block.visible = true
 
 
+func _get_build_placement() -> Dictionary:
+	# Поддерживаем обычные GridMap и воксельные астероиды.
+	var target: Node3D = grid_map
+	var hit := false
+	var local_normal := Vector3.UP
+	var cell: Vector3i
+
+	var collider: Object = build_ray.get_collider() if build_ray.is_colliding() else null
+	if collider is GridMap or collider is VoxelAsteroid:
+		target = collider as Node3D
+		hit = true
+		var hit_pos: Vector3 = build_ray.get_collision_point()
+		var hit_normal: Vector3 = build_ray.get_collision_normal()
+		local_normal = (target.global_transform.basis.inverse() * hit_normal).normalized()
+		local_normal = _snap_to_nearest_axis(local_normal)
+		var inside_surface := hit_pos - hit_normal * 0.05
+		var occupied_cell: Vector3i = target.local_to_map(target.to_local(inside_surface))
+		cell = occupied_cell + Vector3i(local_normal)
+	else:
+		var target_world: Vector3 = build_ray.global_position + (-build_ray.global_transform.basis.z) * abs(build_ray.target_position.z)
+		cell = target.local_to_map(target.to_local(target_world))
+
+	return {
+		"target": target,
+		"cell": cell,
+		"hit": hit,
+		"normal": local_normal
+	}
 
 func _try_select_engine() -> void:
 	build_ray.force_raycast_update()
@@ -749,7 +752,7 @@ func _mine_voxel_asteroid(
 
 
 		
-func _get_player_facing_basis(target_grid: GridMap) -> Basis:
+func _get_player_facing_basis(target_grid: Node3D) -> Basis:
 	var grid_inv: Basis = target_grid.global_transform.basis.inverse()
 
 	# 1. Находим ближайшую из 6 осей сетки для взгляда игрока (-Z)
@@ -782,7 +785,7 @@ func _snap_to_nearest_axis(v: Vector3) -> Vector3:
 		return Vector3(0.0, 0.0, signf(v.z))
 
 
-func _calc_block_local_basis(target_grid: GridMap, block_id: StringName, is_hit_surface: bool, local_normal: Vector3) -> Basis:
+func _calc_block_local_basis(target_grid: Node3D, block_id: StringName, is_hit_surface: bool, local_normal: Vector3) -> Basis:
 	if block_id == &"base:engine" and is_hit_surface:
 		return align_to_normal(local_normal).orthonormalized()
 	return _get_player_facing_basis(target_grid)
@@ -794,10 +797,7 @@ func _place_block() -> void:
 		return
 
 	var active_id: StringName = inventory_ui.get_active_block_id()
-	if active_id == &"":
-		return
-
-	if not inventory_ui.has_item(active_id, 1):
+	if active_id == &"" or not inventory_ui.has_item(active_id, 1):
 		return
 
 	var mesh_index := Items_db.items_registry.get_mesh_index(active_id)
@@ -807,36 +807,34 @@ func _place_block() -> void:
 	current_block_index = mesh_index
 
 	build_ray.force_raycast_update()
-	
-	var target_grid: GridMap = grid_map
-	var new_grid_pos: Vector3i
-	var is_hit_surface: bool = false
-	var local_normal: Vector3 = Vector3.UP
+	var placement := _get_build_placement()
+	var target: Node3D = placement["target"]
+	var new_grid_pos: Vector3i = placement["cell"]
+	var is_hit_surface: bool = placement["hit"]
+	var local_normal: Vector3 = placement["normal"]
 
-	if build_ray.is_colliding() and build_ray.get_collider() is GridMap:
-		target_grid = build_ray.get_collider()
-		is_hit_surface = true
-		var hit_pos: Vector3 = build_ray.get_collision_point()
-		var hit_normal: Vector3 = build_ray.get_collision_normal()
-		
-		local_normal = (target_grid.global_transform.basis.inverse() * hit_normal).round()
-		var hit_world: Vector3 = hit_pos - hit_normal * 0.1
-		var hit_grid: Vector3i = target_grid.local_to_map(target_grid.to_local(hit_world))
-		new_grid_pos = hit_grid + Vector3i(local_normal)
+	# Не разрешаем затереть существующую клетку.
+	if target is VoxelAsteroid:
+		if target.get_cell_item_id(new_grid_pos) != &"":
+			return
+	elif target is GridMap:
+		if target.get_cell_item(new_grid_pos) != GridMap.INVALID_CELL_ITEM:
+			return
+
+	var cell_basis: Basis = _calc_block_local_basis(target, current_block_id, is_hit_surface, local_normal)
+
+	if target is GridMap:
+		var orientation_idx: int = target.get_orthogonal_index_from_basis(cell_basis)
+		target.set_cell_item(new_grid_pos, current_block_index, orientation_idx)
 	else:
-		var target_world: Vector3 = build_ray.global_position + (-build_ray.global_transform.basis.z) * abs(build_ray.target_position.z)
-		new_grid_pos = target_grid.local_to_map(target_grid.to_local(target_world))
+		# VoxelAsteroid реализует совместимый set_cell_item(cell, mesh_index).
+		target.set_cell_item(new_grid_pos, current_block_index)
 
-	var cell_basis: Basis = _calc_block_local_basis(target_grid, current_block_id, is_hit_surface, local_normal)
-	var orientation_idx: int = target_grid.get_orthogonal_index_from_basis(cell_basis)
-	
-	target_grid.set_cell_item(new_grid_pos, current_block_index, orientation_idx)
-	if target_grid.has_method("sync_cell_behavior"):
-		target_grid.sync_cell_behavior(new_grid_pos)
-	
-	if current_block_id == &"base:engine":
-		var groups := _get_grid_engine_groups(target_grid)
+	if target.has_method("sync_cell_behavior"):
+		target.sync_cell_behavior(new_grid_pos)
+
+	if current_block_id == &"base:engine" and target is GridMap:
+		var groups := _get_grid_engine_groups(target)
 		groups[new_grid_pos] = 0
-		
-	if inventory_ui != null:
-		inventory_ui.consume_item(current_block_id, 1)
+
+	inventory_ui.consume_item(current_block_id, 1)

@@ -1,0 +1,9 @@
+[gd_resource type="BoxMesh" format=3 uid="uid://dgu5nud0cson7"]
+
+[ext_resource type="Texture2D" uid="uid://bn2u3i3dab2se" path="res://block_assets/engine_tex.png" id="1_qhvcc"]
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_f6uvw"]
+albedo_texture = ExtResource("1_qhvcc")
+
+[resource]
+material = SubResource("StandardMaterial3D_f6uvw")

@@ -5,6 +5,8 @@ extends CanvasLayer
 @export var max_ship_view_dist: float = 5000.0     # Свой корабль видно издалека всегда
 
 var _markers: Dictionary = {} # Node3D -> Control
+var _asteroid_numbers: Dictionary = {} # VoxelAsteroid -> int
+var _next_asteroid_number: int = 1
 
 func _ready() -> void:
 	layer = 1
@@ -53,7 +55,12 @@ func _process(_delta: float) -> void:
 			continue
 
 		var world_com: Vector3 = target.global_position
-		if target is RigidBody3D:
+		if target is VoxelAsteroid:
+			# У VoxelAsteroid center_of_mass — пользовательское свойство
+			# в локальных координатах, несмотря на наследование от StaticBody3D.
+			world_com = target.to_global(target.center_of_mass)
+		elif target is RigidBody3D:
+			# Для динамических физических объектов используем их центр масс.
 			world_com = target.to_global(target.center_of_mass)
 
 		var dist := cam.global_position.distance_to(world_com)
@@ -94,7 +101,9 @@ func _process(_delta: float) -> void:
 
 		var mass_kg: float = target.get("mass") if "mass" in target else 0.0
 		var mass_str := "%.1f т" % (mass_kg / 1000.0) if mass_kg >= 1000.0 else "%.0f кг" % mass_kg
-		var title := "КОРАБЛЬ" if is_ship else "Астероид"
+		var title := "КОРАБЛЬ"
+		if target is VoxelAsteroid:
+			title = _get_asteroid_designation(target)
 
 		var label := marker.get_node("Label") as Label
 		label.text = "%s\n%d м | %s" % [title, roundi(dist), mass_str]
@@ -140,3 +149,12 @@ func _clamp_to_screen_edge(center: Vector2, dir: Vector2, screen_size: Vector2, 
 	var scale_y := half_bounds.y / maxf(absf(dir.y), 0.0001)
 	var t := minf(scale_x, scale_y)
 	return center + dir * t
+
+
+func _get_asteroid_designation(target: VoxelAsteroid) -> String:
+	# Каталожный номер выдаётся один раз на экземпляр астероида.
+	# Номер не переиспользуется после уничтожения объекта.
+	if not _asteroid_numbers.has(target):
+		_asteroid_numbers[target] = _next_asteroid_number
+		_next_asteroid_number += 1
+	return "AST-%06d" % int(_asteroid_numbers[target])

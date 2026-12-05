@@ -1,17 +1,18 @@
 [gd_scene format=3 uid="uid://k4f8kobokg8r"]
 
+[ext_resource type="Texture2D" uid="uid://biuirc3oigx2a" path="res://block_assets/hull.png" id="1_0xws6"]
 [ext_resource type="Material" uid="uid://2hmtxa3w4p0w" path="res://new_shader_material.tres" id="1_rb4wn"]
 [ext_resource type="Script" uid="uid://cmeacytju2t33" path="res://scripts/data/block_library_item.gd" id="2_0xws6"]
 [ext_resource type="Script" uid="uid://cdfainm40tosb" path="res://scripts/data/block_def.gd" id="3_0svpt"]
-[ext_resource type="ArrayMesh" uid="uid://1px036lruxkq" path="res://block_assets/cube_6sided.res" id="4_edkj6"]
-[ext_resource type="Texture2D" uid="uid://bn2u3i3dab2se" path="res://block_assets/engine_tex.png" id="5_kekr3"]
-[ext_resource type="Texture2D" uid="uid://dayfhsxffjheq" path="res://engine_tex.png" id="6_v4l3r"]
+[ext_resource type="BoxMesh" uid="uid://dgu5nud0cson7" path="res://engine.tres" id="4_gly0x"]
+[ext_resource type="ArrayMesh" uid="uid://b5vacyuthbyit" path="res://cockpit.tres" id="6_gly0x"]
 [ext_resource type="Script" uid="uid://6crsxhac6uy" path="res://scripts/data/thruster_behavior.gd" id="7_e358p"]
-[ext_resource type="Texture2D" uid="uid://dgf4bajgm05s6" path="res://block_assets/cockpit_tex.png" id="8_v0314"]
 [ext_resource type="Script" uid="uid://bveoa1hakdrg5" path="res://scripts/data/cockpit_behavior.gd" id="9_0qteq"]
 [ext_resource type="Gradient" uid="uid://bnby6j2p1unbc" path="res://resources/stone_gradient.tres" id="10_gly0x"]
 [ext_resource type="FastNoiseLite" uid="uid://b7ud8ih3aeof7" path="res://resources/ore_noise.tres" id="10_it1lp"]
 [ext_resource type="Gradient" uid="uid://ejgfmvpjs7ym" path="res://resources/ore_gradient.tres" id="11_a6lwv"]
+[ext_resource type="BoxMesh" uid="uid://dtf8yf3drxd8d" path="res://window.tres" id="11_rb4wn"]
+[ext_resource type="Texture2D" uid="uid://0lkx452843pc" path="res://block_assets/generator.png" id="12_it1lp"]
 [ext_resource type="Texture2D" uid="uid://cbxdg30rqeifm" path="res://block_assets/airlock_tex.png" id="12_w8tuo"]
 [ext_resource type="Script" uid="uid://dkjlk6lo5fb3h" path="res://scripts/data/airlock_behavior.gd" id="13_ve0ir"]
 [ext_resource type="Script" uid="uid://c87cpj1al65kc" path="res://scripts/data/power_behavior.gd" id="14_rut17"]
@@ -20,7 +21,11 @@
 [ext_resource type="ArrayMesh" uid="uid://cfk5kkoqm7fyr" path="res://block_assets/cube_6sided_empty.res" id="19_onpe7"]
 [ext_resource type="Script" uid="uid://5jekxi33s4fo" path="res://scripts/data/extractor_behavior.gd" id="20_d4yvp"]
 
-[sub_resource type="BoxMesh" id="BoxMesh_yy7md"]
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_gly0x"]
+albedo_texture = ExtResource("1_0xws6")
+
+[sub_resource type="BoxMesh" id="BoxMesh_hhkhx"]
+material = SubResource("StandardMaterial3D_gly0x")
 
 [sub_resource type="Resource" id="Resource_hem5v"]
 script = ExtResource("3_0svpt")
@@ -29,12 +34,6 @@ display_name = "Корпус"
 metadata/_custom_type_script = "uid://cdfainm40tosb"
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_ss6x0"]
-
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_6nl0j"]
-albedo_texture = ExtResource("5_kekr3")
-emission_enabled = true
-emission_texture = ExtResource("6_v4l3r")
-texture_filter = 0
 
 [sub_resource type="Resource" id="Resource_kmhor"]
 script = ExtResource("7_e358p")
@@ -47,11 +46,6 @@ display_name = "Двигатель"
 max_hp = 12.0
 behavior = SubResource("Resource_kmhor")
 metadata/_custom_type_script = "uid://cdfainm40tosb"
-
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_qiit2"]
-albedo_texture = ExtResource("8_v0314")
-emission_enabled = true
-emission_texture = ExtResource("8_v0314")
 
 [sub_resource type="Resource" id="Resource_5an4o"]
 script = ExtResource("9_0qteq")
@@ -89,6 +83,7 @@ material = SubResource("StandardMaterial3D_edkj6")
 
 [sub_resource type="Resource" id="Resource_hulpq"]
 script = ExtResource("3_0svpt")
+uv_mode = 1
 id = &"base:stone"
 display_name = "Камень"
 max_hp = 50.0
@@ -124,51 +119,11 @@ material = SubResource("StandardMaterial3D_v0314")
 
 [sub_resource type="Resource" id="Resource_0ggbb"]
 script = ExtResource("3_0svpt")
+uv_mode = 1
 id = &"base:iron"
 display_name = "Железная руда"
 max_hp = 80.0
 metadata/_custom_type_script = "uid://cdfainm40tosb"
-
-[sub_resource type="Shader" id="Shader_r02ar"]
-code = "shader_type spatial;
-render_mode blend_mix, depth_draw_never, cull_back, diffuse_burley, specular_schlick_ggx;
-
-uniform vec4 base_color : source_color = vec4(0.55, 0.85, 0.98, 0.14);
-uniform vec4 line_color : source_color = vec4(0.85, 0.95, 1.0, 0.85);
-uniform float line_thickness : hint_range(0.005, 0.2) = 0.04;
-
-void fragment() {
-	// COLOR хранит флаги: нужно ли рисовать рамку по каждой из 4 сторон (1.0 = да, 0.0 = сосед стекло)
-	float draw_left   = COLOR.r;
-	float draw_right  = COLOR.g;
-	float draw_bottom = COLOR.b;
-	float draw_top    = COLOR.a;
-
-	// Если с какой-то стороны рамка отключена (0.0), сдвигаем расстояние на 1.0 (далеко от края)
-	float d_left   = mix(1.0, UV.x, step(0.5, draw_left));
-	float d_right  = mix(1.0, 1.0 - UV.x, step(0.5, draw_right));
-	float d_bottom = mix(1.0, UV.y, step(0.5, draw_bottom));
-	float d_top    = mix(1.0, 1.0 - UV.y, step(0.5, draw_top));
-
-	float d = min(min(d_left, d_right), min(d_bottom, d_top));
-
-	float aa = max(fwidth(d) * 1.5, 0.002);
-	float border_mask = 1.0 - smoothstep(line_thickness - aa, line_thickness + aa, d);
-
-	vec4 final_col = mix(base_color, line_color, border_mask);
-	ALBEDO = final_col.rgb;
-	ALPHA = final_col.a;
-	ROUGHNESS = mix(0.12, 0.5, border_mask);
-	METALLIC = mix(0.1, 0.4, border_mask);
-}
-"
-
-[sub_resource type="ShaderMaterial" id="ShaderMaterial_l8843"]
-render_priority = 0
-shader = SubResource("Shader_r02ar")
-shader_parameter/base_color = Color(0.5019608, 0.5019608, 0.5019608, 0)
-shader_parameter/line_color = Color(1, 1, 1, 1)
-shader_parameter/line_thickness = 0.05
 
 [sub_resource type="Resource" id="Resource_o4632"]
 script = ExtResource("3_0svpt")
@@ -196,68 +151,13 @@ max_hp = 80.0
 behavior = SubResource("Resource_80w2n")
 metadata/_custom_type_script = "uid://cdfainm40tosb"
 
-[sub_resource type="Shader" id="Shader_a3nnq"]
-code = "shader_type spatial;
-render_mode cull_back;
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_a6lwv"]
+albedo_texture = ExtResource("12_it1lp")
+emission_enabled = true
+emission_texture = ExtResource("12_it1lp")
 
-uniform vec4 base_color : source_color = vec4(0.5, 0.5, 0.5, 1.0);
-uniform vec4 line_color : source_color = vec4(0.0, 0.0, 0.0, 1.0);
-uniform float line_thickness = 0.02;
-
-varying vec3 local_pos;
-
-void vertex() {
-    local_pos = VERTEX;
-}
-
-void fragment() {
-    // Берем расстояние от центра по каждой оси
-    vec3 abs_pos = abs(local_pos);
-    
-    // Находим, на какой грани мы находимся (максимальная координата)
-    float max_axis = max(abs_pos.x, max(abs_pos.y, abs_pos.z));
-    
-    // Если мы находимся на грани (max_axis близко к 0.5)
-    // Но при этом мы близко к краю (две другие координаты близки к 0.5)
-    
-    bool is_edge = false;
-    
-    // Проверяем каждую пару координат
-    // Если мы на грани X, и координата Y или Z близка к 0.5 — это край
-    if (abs_pos.x > 0.5 - line_thickness) {
-        if (abs_pos.y > 0.5 - line_thickness || abs_pos.z > 0.5 - line_thickness) {
-            is_edge = true;
-        }
-    }
-    // Если мы на грани Y, и координата X или Z близка к 0.5 — это край
-    if (abs_pos.y > 0.5 - line_thickness) {
-        if (abs_pos.x > 0.5 - line_thickness || abs_pos.z > 0.5 - line_thickness) {
-            is_edge = true;
-        }
-    }
-    // Если мы на грани Z, и координата X или Y близка к 0.5 — это край
-    if (abs_pos.z > 0.5 - line_thickness) {
-        if (abs_pos.x > 0.5 - line_thickness || abs_pos.y > 0.5 - line_thickness) {
-            is_edge = true;
-        }
-    }
-    
-    if (is_edge) {
-        ALBEDO = line_color.rgb;
-    } else {
-        ALBEDO = base_color.rgb;
-    }
-    
-    ROUGHNESS = 0.8;
-    METALLIC = 0.0;
-}"
-
-[sub_resource type="ShaderMaterial" id="ShaderMaterial_mb03e"]
-render_priority = 0
-shader = SubResource("Shader_a3nnq")
-shader_parameter/base_color = Color(0, 0.6039216, 0.14117648, 1)
-shader_parameter/line_color = Color(0, 0, 0, 1)
-shader_parameter/line_thickness = 0.05
+[sub_resource type="BoxMesh" id="BoxMesh_gly0x"]
+material = SubResource("StandardMaterial3D_a6lwv")
 
 [sub_resource type="Resource" id="Resource_5idwj"]
 script = ExtResource("14_rut17")
@@ -271,6 +171,9 @@ display_name = "Генератор"
 max_hp = 80.0
 behavior = SubResource("Resource_5idwj")
 metadata/_custom_type_script = "uid://cdfainm40tosb"
+
+[sub_resource type="BoxMesh" id="BoxMesh_yy7md"]
+material = ExtResource("1_rb4wn")
 
 [sub_resource type="Shader" id="Shader_f2c5n"]
 code = "shader_type spatial;
@@ -377,6 +280,7 @@ material = SubResource("StandardMaterial3D_kekr3")
 
 [sub_resource type="Resource" id="Resource_dg75v"]
 script = ExtResource("3_0svpt")
+uv_mode = 1
 id = &"base:cooper"
 display_name = "Медная руда"
 max_hp = 70.0
@@ -422,7 +326,7 @@ noise = ExtResource("10_it1lp")
 [sub_resource type="NoiseTexture2D" id="NoiseTexture2D_p81ck"]
 noise = ExtResource("10_it1lp")
 
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_0svpt"]
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_rb4wn"]
 albedo_texture = SubResource("NoiseTexture2D_0xws6")
 metallic = 0.1
 metallic_texture = SubResource("NoiseTexture2D_p2oym")
@@ -430,10 +334,11 @@ roughness = 0.9
 roughness_texture = SubResource("NoiseTexture2D_p81ck")
 
 [sub_resource type="BoxMesh" id="BoxMesh_l52ss"]
-material = SubResource("StandardMaterial3D_0svpt")
+material = SubResource("StandardMaterial3D_rb4wn")
 
 [sub_resource type="Resource" id="Resource_roqof"]
 script = ExtResource("3_0svpt")
+uv_mode = 1
 id = &"base:gold"
 display_name = "Золотая руда"
 max_hp = 60.0
@@ -455,8 +360,7 @@ metadata/_custom_type_script = "uid://cdfainm40tosb"
 [node name="BlockLibrabry" type="Node3D" unique_id=370402797]
 
 [node name="StructureBlock" type="MeshInstance3D" parent="." unique_id=687732483]
-mesh = SubResource("BoxMesh_yy7md")
-surface_material_override/0 = ExtResource("1_rb4wn")
+mesh = SubResource("BoxMesh_hhkhx")
 script = ExtResource("2_0xws6")
 def = SubResource("Resource_hem5v")
 
@@ -467,8 +371,7 @@ transform = Transform3D(0.98, 0, 0, 0, 0.98, 0, 0, 0, 0.98, 0, 0, 0)
 shape = SubResource("BoxShape3D_ss6x0")
 
 [node name="EngineBlock" type="MeshInstance3D" parent="." unique_id=117569107]
-mesh = ExtResource("4_edkj6")
-surface_material_override/0 = SubResource("StandardMaterial3D_6nl0j")
+mesh = ExtResource("4_gly0x")
 script = ExtResource("2_0xws6")
 def = SubResource("Resource_veuuh")
 
@@ -479,8 +382,7 @@ transform = Transform3D(0.98, 0, 0, 0, 0.98, 0, 0, 0, 0.98, 0, 0, 0)
 shape = SubResource("BoxShape3D_ss6x0")
 
 [node name="CockPit" type="MeshInstance3D" parent="." unique_id=1429222700]
-mesh = ExtResource("4_edkj6")
-surface_material_override/0 = SubResource("StandardMaterial3D_qiit2")
+mesh = ExtResource("6_gly0x")
 script = ExtResource("2_0xws6")
 def = SubResource("Resource_aiyti")
 
@@ -514,8 +416,7 @@ shape = SubResource("BoxShape3D_ss6x0")
 [node name="Window" type="MeshInstance3D" parent="." unique_id=2076886164]
 transform = Transform3D(0.98, 0, 0, 0, 0.98, 0, 0, 0, 0.98, 0, 0, 0)
 transparency = 0.9
-mesh = SubResource("BoxMesh_yy7md")
-surface_material_override/0 = SubResource("ShaderMaterial_l8843")
+mesh = ExtResource("11_rb4wn")
 script = ExtResource("2_0xws6")
 def = SubResource("Resource_o4632")
 
@@ -526,7 +427,7 @@ transform = Transform3D(0.98, 0, 0, 0, 0.98, 0, 0, 0, 0.98, 0, 0, 0)
 shape = SubResource("BoxShape3D_ss6x0")
 
 [node name="AirLock" type="MeshInstance3D" parent="." unique_id=1086220780]
-mesh = ExtResource("4_edkj6")
+mesh = ExtResource("6_gly0x")
 surface_material_override/0 = SubResource("StandardMaterial3D_gyl6g")
 script = ExtResource("2_0xws6")
 def = SubResource("Resource_pqk7r")
@@ -538,8 +439,7 @@ transform = Transform3D(0.98, 0, 0, 0, 0.98, 0, 0, 0, 0.98, 0, 0, 0)
 shape = SubResource("BoxShape3D_ss6x0")
 
 [node name="Generator" type="MeshInstance3D" parent="." unique_id=1917623131]
-mesh = SubResource("BoxMesh_yy7md")
-surface_material_override/0 = SubResource("ShaderMaterial_mb03e")
+mesh = SubResource("BoxMesh_gly0x")
 script = ExtResource("2_0xws6")
 def = SubResource("Resource_02exa")
 
@@ -573,7 +473,7 @@ transform = Transform3D(0.98, 0, 0, 0, 0.98, 0, 0, 0, 0.98, 0, 0, 0)
 shape = SubResource("BoxShape3D_ss6x0")
 
 [node name="MiningLaserBlock" type="MeshInstance3D" parent="." unique_id=114790743]
-mesh = ExtResource("4_edkj6")
+mesh = ExtResource("6_gly0x")
 surface_material_override/0 = SubResource("StandardMaterial3D_yb8uf")
 script = ExtResource("2_0xws6")
 def = SubResource("Resource_sdqie")

@@ -129,16 +129,16 @@ func setup(ship_grid: GridMap, cells: Array) -> void:
 
 		# Для стекла не создаём отдельный куб (оно объединится в единое окно ниже), но запоминаем материал
 		var mesh_inst: MeshInstance3D = null
-		if item_id == &"base:window":
-			if _cached_glass_mat == null:
-				var w_mesh := mesh_lib.get_item_mesh(mesh_idx)
-				if w_mesh != null and w_mesh.get_surface_count() > 0:
-					_cached_glass_mat = w_mesh.surface_get_material(0)
-		else:
-			mesh_inst = MeshInstance3D.new()
-			mesh_inst.mesh = mesh_lib.get_item_mesh(mesh_idx)
-			mesh_inst.transform = cell_transform
-			add_child(mesh_inst)
+		#if item_id == &"base:window":
+			#if _cached_glass_mat == null:
+				#var w_mesh := mesh_lib.get_item_mesh(mesh_idx)
+				#if w_mesh != null and w_mesh.get_surface_count() > 0:
+					#_cached_glass_mat = w_mesh.surface_get_material(0)
+		#else:
+		mesh_inst = MeshInstance3D.new()
+		mesh_inst.mesh = mesh_lib.get_item_mesh(mesh_idx)
+		mesh_inst.transform = cell_transform
+		add_child(mesh_inst)
 
 		var col_inst: CollisionShape3D = null
 		var shapes := mesh_lib.get_item_shapes(mesh_idx)
@@ -177,7 +177,7 @@ func setup(ship_grid: GridMap, cells: Array) -> void:
 				behavior_registry.register(cell, b_inst)
 
 	# Строим объединённое панорамное окно с общей рамкой по внешнему контуру
-	_rebuild_combined_glass()
+	#_rebuild_combined_glass()
 
 	# 3. Физика
 	mass = max(total_mass, 1.0)
