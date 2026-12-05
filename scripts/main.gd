@@ -85,38 +85,36 @@ func _update_ghost_overlay_color(block_id: StringName) -> void:
 
 	ghost_block.material_overlay = _ghost_overlay_mat
 
+const LARGE_SHIP_WARNING_BLOCK_COUNT := 1000
+var _launch_warning_dialog: ConfirmationDialog
+var _pending_launch_source: Node3D
+var _pending_launch_cell: Vector3i
+
 func _launch_ship() -> void:
 	build_ray.force_raycast_update()
-
 	if not build_ray.is_colliding():
 		print("Наведите прицел на блок кокпита!")
 		return
 
 	var source := build_ray.get_collider() as Node3D
-
 	if not (source is GridMap) and not (source is VoxelAsteroid):
 		print("Наведите прицел на блок кокпита!")
 		return
 
 	var hit_pos: Vector3 = build_ray.get_collision_point()
 	var hit_normal: Vector3 = build_ray.get_collision_normal()
-	var inside_block_world: Vector3 = hit_pos - hit_normal * 0.1
-	var local_pos := source.to_local(inside_block_world)
-
+	var local_pos := source.to_local(hit_pos - hit_normal * 0.1)
 	var target_cell: Vector3i
 	var item_id: StringName
 
 	if source is GridMap:
 		var target_grid := source as GridMap
 		target_cell = target_grid.local_to_map(local_pos)
-
 		var mesh_idx := target_grid.get_cell_item(target_cell)
 		if mesh_idx == GridMap.INVALID_CELL_ITEM:
 			return
-
 		item_id = Items_db.items_registry.get_item_id_for_mesh_index(mesh_idx)
-
-	elif source is VoxelAsteroid:
+	else:
 		var asteroid := source as VoxelAsteroid
 		target_cell = asteroid.local_to_map(local_pos)
 		item_id = asteroid.get_cell_item_id(target_cell)
@@ -125,6 +123,47 @@ func _launch_ship() -> void:
 		print("Сборка возможна только при наведении на блок кокпита!")
 		return
 
+	var block_count := _get_structure_block_count(source)
+	if block_count >= LARGE_SHIP_WARNING_BLOCK_COUNT:
+		_pending_launch_source = source
+		_pending_launch_cell = target_cell
+		_show_large_ship_warning(block_count)
+		return
+
+	_assemble_ship_from_source(source, target_cell)
+
+
+func _get_structure_block_count(source: Node3D) -> int:
+	if source is VoxelAsteroid:
+		return (source as VoxelAsteroid).get_used_cells().size()
+	if source is GridMap:
+		return (source as GridMap).get_used_cells().size()
+	return 0
+
+
+func _show_large_ship_warning(block_count: int) -> void:
+	if _launch_warning_dialog == null:
+		_launch_warning_dialog = ConfirmationDialog.new()
+		_launch_warning_dialog.title = "Большой корабль"
+		_launch_warning_dialog.ok_button_text = "Запустить"
+		_launch_warning_dialog.cancel_button_text = "Отмена"
+		_launch_warning_dialog.confirmed.connect(_on_large_ship_launch_confirmed)
+		add_child(_launch_warning_dialog)
+
+	_launch_warning_dialog.dialog_text = "Конструкция содержит %d блоков. Сборка и запуск такого корабля могут вызвать сильное падение производительности, зависание игры или нестабильную работу. Продолжить?" % block_count
+	_launch_warning_dialog.popup_centered()
+
+
+func _on_large_ship_launch_confirmed() -> void:
+	if not is_instance_valid(_pending_launch_source):
+		return
+	_assemble_ship_from_source(_pending_launch_source, _pending_launch_cell)
+	_pending_launch_source = null
+
+
+func _assemble_ship_from_source(source: Node3D, target_cell: Vector3i) -> void:
+	if not is_instance_valid(source):
+		return
 	var ship := ship_assembler.assemble(
 		source,
 		target_cell,
@@ -870,8 +909,8 @@ func _place_block() -> void:
 		var orientation_idx: int = target.get_orthogonal_index_from_basis(cell_basis)
 		target.set_cell_item(new_grid_pos, current_block_index, orientation_idx)
 	else:
-		# VoxelAsteroid реализует совместимый set_cell_item(cell, mesh_index).
-		target.set_cell_item(new_grid_pos, current_block_index)
+		# Астероид хранит ориентацию клетки отдельно от геометрии чанка.
+		(target as VoxelAsteroid).set_cell_item(new_grid_pos, current_block_index, cell_basis)
 
 	# Назначаем двигателю группу по умолчанию до создания его поведения.
 	# Для астероида это также гарантирует, что ThrusterInstance сразу получит группу.
