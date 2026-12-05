@@ -767,6 +767,9 @@ func _detach_fragment(fragment_cells_list: Array) -> void:
 		if engine_groups.has(cell):
 			frag_engine_groups[cell] = engine_groups[cell]
 			engine_groups.erase(cell)
+		if behavior_registry.has_behavior(cell):
+			behavior_registry.remove(cell, true)
+		_remove_behavior_nodes(cell)
 		if sampled:
 			profile_frag_insert_us += Time.get_ticks_usec() - t
 
