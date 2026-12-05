@@ -8,14 +8,14 @@ func assemble(
 	ship_scene: PackedScene,
 	ship_parent: Node,
 	primary_grid: GridMap
-) -> void:
+) -> RigidBody3D:
 	var cockpit_data := _get_block_data(source, target_cell)
 
 	if cockpit_data.is_empty():
-		return
+		return null
 
 	if cockpit_data["item_id"] != &"base:cockpit":
-		return
+		return null
 
 	var ship_cells: Array[Vector3i]
 
@@ -26,7 +26,7 @@ func assemble(
 		ship_cells = _collect_connected_from(source, target_cell)
 
 	if ship_cells.is_empty():
-		return
+		return null
 
 	var mesh_lib: MeshLibrary
 	var cell_size: Vector3
@@ -42,7 +42,7 @@ func assemble(
 
 	if mesh_lib == null:
 		push_error("ShipAssembler: у источника отсутствует MeshLibrary")
-		return
+		return null
 
 	var blocks_data: Array[Dictionary] = []
 
@@ -61,7 +61,7 @@ func assemble(
 		blocks_data.append(data)
 
 	if blocks_data.is_empty():
-		return
+		return null
 
 	var ship = ship_scene.instantiate()
 	ship_parent.add_child(ship)
@@ -99,6 +99,7 @@ func assemble(
 			target_grid.queue_free()
 
 	print("Корабль собран! Блоков: ", blocks_data.size())
+	return ship as RigidBody3D
 
 
 func _get_grid_engine_groups(target_grid: GridMap) -> Dictionary:
@@ -308,6 +309,6 @@ func _get_block_data(source: Node3D, cell: Vector3i) -> Dictionary:
 		"item_id": item_id,
 		"pos": source.map_to_local(cell),
 		"basis": basis,
-		"groups": [],
+		"groups": ([0] if source is VoxelAsteroid and item_id == &"base:engine" else []),
 		"behavior_state": {}
 	}
