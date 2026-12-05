@@ -55,8 +55,8 @@ func assemble(
 		if source.has_method("get_behavior_at"):
 			var behavior = source.get_behavior_at(cell)
 
-			if behavior != null and behavior.has_method("serialize_state"):
-				data["behavior_state"] = behavior.serialize_state()
+			if behavior != null and behavior.has_method("get_save_data"):
+				data["behavior_state"] = behavior.get_save_data()
 
 		blocks_data.append(data)
 
@@ -175,8 +175,8 @@ func disassemble(
 		var behavior_state: Dictionary = {}
 		var behavior = target_ship.get_behavior_at(data["cell"])
 
-		if behavior != null and behavior.has_method("serialize_state"):
-			behavior_state = behavior.serialize_state()
+		if behavior != null and behavior.has_method("get_save_data"):
+			behavior_state = behavior.get_save_data()
 
 		planned_blocks.append({
 			"cell": target_cell,
