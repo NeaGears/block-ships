@@ -155,7 +155,7 @@ func _show_large_ship_warning(block_count: int) -> void:
 		_launch_warning_dialog.min_size = Vector2i(560, 220)
 		add_child(_launch_warning_dialog)
 
-	_launch_warning_dialog.dialog_text = "Конструкция содержит %d блоков.\\n\\nСборка и запуск такого корабля могут вызвать сильное падение производительности, зависание игры или нестабильную работу.\\n\\nПродолжить?" % block_count
+	_launch_warning_dialog.dialog_text = "Конструкция содержит %d блоков.\n\nСборка и запуск такого корабля могут вызвать сильное падение производительности, зависание игры или нестабильную работу.\n\nПродолжить?" % block_count
 
 	# Пока окно открыто, игрок не двигается и не получает клавиатурный ввод.
 	if player != null:
