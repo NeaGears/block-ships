@@ -268,6 +268,10 @@ func _rebuild_combined_glass() -> void:
 # Включение/выключение пилотирования и камеры корабля
 func set_piloted(active: bool) -> void:
 	is_piloted = active
+	can_sleep = not active
+	if active:
+		sleeping = false
+
 	for b_inst in behavior_registry.get_all_behaviors():
 		if b_inst is CockpitInstance:
 			b_inst.set_piloted(active)
@@ -352,8 +356,11 @@ func _physics_process(delta: float) -> void:
 	var propulsion_scale := maxf(mass / maxf(propulsion_reference_mass, 1.0), 1.0)
 
 	if total_local_force != Vector3.ZERO:
+		# Не позволяем физическому телу уснуть в момент подачи тяги.
+		sleeping = false
 		apply_central_force(global_transform.basis * total_local_force * propulsion_scale)
 	if total_local_torque != Vector3.ZERO:
+		sleeping = false
 		apply_torque(global_transform.basis * total_local_torque * propulsion_scale)
 
 func _process_drills(delta: float) -> void:
