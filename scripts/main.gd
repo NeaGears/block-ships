@@ -861,3 +861,14 @@ func _place_block() -> void:
 		groups[new_grid_pos] = 0
 
 	inventory_ui.consume_item(current_block_id, 1)
+
+	# Кокпит на воксельном астероиде сразу превращает весь астероид в корабль.
+	# Для обычного GridMap сохраняем прежний сценарий запуска через взаимодействие.
+	if target is VoxelAsteroid and current_block_id == &"base:cockpit":
+		ship_assembler.assemble(
+			target,
+			new_grid_pos,
+			ship_scene,
+			get_parent(),
+			grid_map
+		)
