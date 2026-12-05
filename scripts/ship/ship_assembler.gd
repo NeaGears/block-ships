@@ -3,56 +3,102 @@ extends RefCounted
 
 
 func assemble(
-	target_grid: GridMap,
+	source: Node3D,
 	target_cell: Vector3i,
 	ship_scene: PackedScene,
 	ship_parent: Node,
 	primary_grid: GridMap
 ) -> void:
-	var cockpit_mesh_index := Items_db.items_registry.get_mesh_index(&"base:cockpit")
-	if cockpit_mesh_index < 0 or target_grid.get_cell_item(target_cell) != cockpit_mesh_index:
+	var cockpit_data := _get_block_data(source, target_cell)
+
+	if cockpit_data.is_empty():
 		return
 
-	var ship_cells := _collect_connected_from(target_grid, target_cell)
+	if cockpit_data["item_id"] != &"base:cockpit":
+		return
+
+	var ship_cells: Array[Vector3i]
+
+	if source is VoxelAsteroid:
+		# Весь астероид становится кораблём.
+		ship_cells = (source as VoxelAsteroid).get_used_cells()
+	else:
+		ship_cells = _collect_connected_from(source, target_cell)
+
 	if ship_cells.is_empty():
+		return
+
+	var mesh_lib: MeshLibrary
+	var cell_size: Vector3
+
+	if source is GridMap:
+		var grid := source as GridMap
+		mesh_lib = grid.mesh_library
+		cell_size = grid.cell_size
+	elif source is VoxelAsteroid:
+		var asteroid := source as VoxelAsteroid
+		mesh_lib = asteroid.get_mesh_library()
+		cell_size = asteroid.cell_size
+
+	if mesh_lib == null:
+		push_error("ShipAssembler: у источника отсутствует MeshLibrary")
+		return
+
+	var blocks_data: Array[Dictionary] = []
+
+	for cell in ship_cells:
+		var data := _get_block_data(source, cell)
+
+		if data.is_empty():
+			continue
+
+		if source.has_method("get_behavior_at"):
+			var behavior = source.get_behavior_at(cell)
+
+			if behavior != null and behavior.has_method("serialize_state"):
+				data["behavior_state"] = behavior.serialize_state()
+
+		blocks_data.append(data)
+
+	if blocks_data.is_empty():
 		return
 
 	var ship = ship_scene.instantiate()
 	ship_parent.add_child(ship)
-	ship.global_transform = target_grid.global_transform
+	ship.global_transform = source.global_transform
 	ship.add_to_group("ships")
 
-	var grid_groups := _get_grid_engine_groups(target_grid)
 	var ship_engine_data: Dictionary = {}
 
-	for cell in ship_cells:
-		if grid_groups.has(cell):
-			ship_engine_data[cell] = grid_groups[cell]
+	if source is GridMap:
+		var grid_groups := _get_grid_engine_groups(source as GridMap)
 
-	var ship_behavior_data: Dictionary = {}
-
-	if target_grid.has_method("get_behavior_at"):
 		for cell in ship_cells:
-			var b_inst = target_grid.get_behavior_at(cell)
-			if b_inst != null and b_inst.has_method("serialize_state"):
-				ship_behavior_data[cell] = b_inst.serialize_state()
+			if grid_groups.has(cell):
+				ship_engine_data[cell] = grid_groups[cell]
 
 	ship.engine_groups_data = ship_engine_data
-	ship.saved_behaviors_data = ship_behavior_data
-	ship.setup(target_grid, ship_cells)
+	ship.setup_from_data(blocks_data, mesh_lib, cell_size)
 
-	for cell in ship_cells:
-		target_grid.set_cell_item(cell, GridMap.INVALID_CELL_ITEM)
+	# Удаляем исходную структуру только после создания корабля.
+	if source is VoxelAsteroid:
+		(source as VoxelAsteroid).extract_cells_for_ship(ship_cells)
+	else:
+		var target_grid := source as GridMap
+		var grid_groups := _get_grid_engine_groups(target_grid)
 
-		if target_grid.has_method("sync_cell_behavior"):
-			target_grid.sync_cell_behavior(cell, false)
+		for cell in ship_cells:
+			target_grid.set_cell_item(cell, GridMap.INVALID_CELL_ITEM)
 
-		grid_groups.erase(cell)
+			if target_grid.has_method("sync_cell_behavior"):
+				target_grid.sync_cell_behavior(cell, false)
 
-	if target_grid != primary_grid and target_grid.get_used_cells().is_empty():
-		target_grid.queue_free()
+			grid_groups.erase(cell)
 
-	print("Корабль/астероид запущен! Блоков: ", ship_cells.size())
+		if target_grid != primary_grid and target_grid.get_used_cells().is_empty():
+			target_grid.queue_free()
+
+	print("Корабль собран! Блоков: ", blocks_data.size())
 
 
 func _get_grid_engine_groups(target_grid: GridMap) -> Dictionary:
@@ -63,7 +109,7 @@ func _get_grid_engine_groups(target_grid: GridMap) -> Dictionary:
 
 
 func _collect_connected_from(
-	target_grid: GridMap,
+	source: Node3D,
 	start_cell: Vector3i
 ) -> Array[Vector3i]:
 	var visited: Dictionary = {start_cell: true}
@@ -76,18 +122,34 @@ func _collect_connected_from(
 		Vector3i(0, 0, 1), Vector3i(0, 0, -1)
 	]
 
-	while not queue.is_empty():
-		var curr: Vector3i = queue.pop_front()
+	var queue_head := 0
+
+	while queue_head < queue.size():
+		var curr: Vector3i = queue[queue_head]
+		queue_head += 1
 		result.append(curr)
 
 		for dir in directions:
 			var neighbor: Vector3i = curr + dir
 
-			if not visited.has(neighbor) and target_grid.get_cell_item(neighbor) != GridMap.INVALID_CELL_ITEM:
+			if visited.has(neighbor):
+				continue
+
+			if _has_cell(source, neighbor):
 				visited[neighbor] = true
 				queue.append(neighbor)
 
 	return result
+
+
+func _has_cell(source: Node3D, cell: Vector3i) -> bool:
+	if source is GridMap:
+		return (source as GridMap).get_cell_item(cell) != GridMap.INVALID_CELL_ITEM
+
+	if source is VoxelAsteroid:
+		return (source as VoxelAsteroid).get_cell_item_id(cell) != &""
+
+	return false
 	
 func disassemble(
 	target_ship: RigidBody3D,
@@ -241,17 +303,11 @@ func _get_block_data(source: Node3D, cell: Vector3i) -> Dictionary:
 	else:
 		return {}
 
-	var cell_size: Vector3
-	if source is GridMap:
-		cell_size = (source as GridMap).cell_size
-	else:
-		cell_size = (source as VoxelAsteroid).cell_size
-
 	return {
-	"cell": cell,
-	"item_id": item_id,
-	"pos": source.map_to_local(cell),
-	"basis": basis,
-	"groups": [],
-	"behavior_state": {}
+		"cell": cell,
+		"item_id": item_id,
+		"pos": source.map_to_local(cell),
+		"basis": basis,
+		"groups": [],
+		"behavior_state": {}
 	}

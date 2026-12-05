@@ -48,10 +48,13 @@ func on_destroyed() -> void:
 func interact(_interactor: Node = null) -> bool:
 	if _interactor == null:
 		return false
+
 	if structure is RigidBody3D and _interactor.has_method("_enter_ship"):
 		_interactor._enter_ship(structure)
 		return true
-	elif structure is GridMap and _interactor.has_method("_launch_ship"):
+
+	if (structure is GridMap or structure is VoxelAsteroid) and _interactor.has_method("_launch_ship"):
 		_interactor._launch_ship()
 		return true
+
 	return false

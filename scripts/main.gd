@@ -88,22 +88,45 @@ func _update_ghost_overlay_color(block_id: StringName) -> void:
 func _launch_ship() -> void:
 	build_ray.force_raycast_update()
 
-	if not build_ray.is_colliding() or not (build_ray.get_collider() is GridMap):
+	if not build_ray.is_colliding():
 		print("Наведите прицел на блок кокпита!")
 		return
 
-	var target_grid: GridMap = build_ray.get_collider()
+	var source := build_ray.get_collider() as Node3D
+
+	if not (source is GridMap) and not (source is VoxelAsteroid):
+		print("Наведите прицел на блок кокпита!")
+		return
+
 	var hit_pos: Vector3 = build_ray.get_collision_point()
 	var hit_normal: Vector3 = build_ray.get_collision_normal()
 	var inside_block_world: Vector3 = hit_pos - hit_normal * 0.1
-	var target_cell: Vector3i = target_grid.local_to_map(target_grid.to_local(inside_block_world))
+	var local_pos := source.to_local(inside_block_world)
 
-	if Items_db.items_registry.get_item_id_for_mesh_index(target_grid.get_cell_item(target_cell)) != &"base:cockpit":
+	var target_cell: Vector3i
+	var item_id: StringName
+
+	if source is GridMap:
+		var target_grid := source as GridMap
+		target_cell = target_grid.local_to_map(local_pos)
+
+		var mesh_idx := target_grid.get_cell_item(target_cell)
+		if mesh_idx == GridMap.INVALID_CELL_ITEM:
+			return
+
+		item_id = Items_db.items_registry.get_item_id_for_mesh_index(mesh_idx)
+
+	elif source is VoxelAsteroid:
+		var asteroid := source as VoxelAsteroid
+		target_cell = asteroid.local_to_map(local_pos)
+		item_id = asteroid.get_cell_item_id(target_cell)
+
+	if item_id != &"base:cockpit":
 		print("Сборка возможна только при наведении на блок кокпита!")
 		return
 
 	ship_assembler.assemble(
-		target_grid,
+		source,
 		target_cell,
 		ship_scene,
 		get_parent(),
