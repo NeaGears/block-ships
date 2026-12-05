@@ -12,6 +12,7 @@ const CHUNK_SIZE := 8
 var behavior_registry := BlockBehaviorRegistry.new()
 var behavior_factory := BlockBehaviorFactory.new()
 var cells: Dictionary = {}          # Vector3i -> Static item ID
+var _behavior_nodes: Dictionary = {} # Vector3i -> {mesh, col}
 var _mesh_lib: MeshLibrary
 var cell_size: Vector3 = Vector3.ONE
 
@@ -132,6 +133,9 @@ func setup(
 	else:
 		_recalculate_mass_and_com()
 
+	for cell: Vector3i in cells.keys():
+		sync_cell_behavior(cell)
+
 	if not cells.is_empty():
 		var first_cell: Vector3i = cells.keys()[0]
 		var priority_chunk := _cell_to_chunk(first_cell)
@@ -193,6 +197,13 @@ func setup_from_template(
 		center_of_mass = precomputed_com
 	else:
 		_recalculate_mass_and_com()
+
+	# Шаблонные чанки были построены без учёта интерактивных блоков.
+	# Регистрируем их поведения и перестраиваем визуал/коллизии чанков.
+	for cell: Vector3i in cells.keys():
+		sync_cell_behavior(cell)
+	for c_coord: Vector3i in _chunks.keys():
+		_rebuild_single_chunk(c_coord)
 
 func _cell_to_chunk(cell: Vector3i) -> Vector3i:
 	return Vector3i(
@@ -271,7 +282,11 @@ func _rebuild_single_chunk(c_coord: Vector3i) -> void:
 
 	# 1. Построение геометрических буферов
 
-	var raw_data := VoxelMeshBuilder.build_chunk_buffers(c_cells, cells, cell_size)
+	var excluded_cells: Dictionary = {}
+	for behavior in behavior_registry.get_all_behaviors():
+		if _cell_to_chunk(behavior.cell) == c_coord:
+			excluded_cells[behavior.cell] = true
+	var raw_data := VoxelMeshBuilder.build_chunk_buffers(c_cells, cells, cell_size, excluded_cells)
 
 
 	# 2. Сборка ArrayMesh
@@ -414,7 +429,7 @@ func set_cell_item_id(cell: Vector3i, item_id: StringName) -> void:
 			return
 		var old_id: StringName = cells[cell]
 		behavior_registry.remove(cell, true)
-
+		_remove_behavior_nodes(cell)
 
 		cells.erase(cell)
 		_cells_version += 1
@@ -451,6 +466,7 @@ func set_cell_item_id(cell: Vector3i, item_id: StringName) -> void:
 		if old_id != item_id:
 			if old_id != &"":
 				behavior_registry.remove(cell)
+				_remove_behavior_nodes(cell)
 
 			sync_cell_behavior(cell)
 		_update_affected_chunks(cell, c_coord)
@@ -906,11 +922,38 @@ func sync_cell_behavior(cell: Vector3i, saved_state: Dictionary = {}) -> void:
 
 	if block_def == null or block_def.behavior == null:
 		behavior_registry.remove(cell)
+		_remove_behavior_nodes(cell)
 		return
 
 	# Не создаём повторно уже существующее поведение.
 	if behavior_registry.has_behavior(cell):
 		return
+
+	var mesh_node: MeshInstance3D = null
+	var col_node: CollisionShape3D = null
+	var mesh_index := Items_db.items_registry.get_mesh_index(item_id)
+	if _mesh_lib != null and mesh_index >= 0:
+		var block_mesh := _mesh_lib.get_item_mesh(mesh_index)
+		if block_mesh != null:
+			mesh_node = MeshInstance3D.new()
+			mesh_node.name = "InteractiveBlock_%d_%d_%d" % [cell.x, cell.y, cell.z]
+			mesh_node.mesh = block_mesh
+			var item_transform := _mesh_lib.get_item_mesh_transform(mesh_index)
+			mesh_node.transform = Transform3D(
+				item_transform.basis,
+				map_to_local(cell) + item_transform.origin
+			)
+			add_child(mesh_node)
+
+		var shapes := _mesh_lib.get_item_shapes(mesh_index)
+		if not shapes.is_empty():
+			col_node = CollisionShape3D.new()
+			col_node.name = "InteractiveBlockCol_%d_%d_%d" % [cell.x, cell.y, cell.z]
+			col_node.shape = shapes.front()
+			col_node.transform = mesh_node.transform if mesh_node != null else Transform3D(Basis.IDENTITY, map_to_local(cell))
+			add_child(col_node)
+
+	_behavior_nodes[cell] = {"mesh": mesh_node, "col": col_node}
 
 	var instance := behavior_factory.create(
 		block_def.behavior,
@@ -919,14 +962,27 @@ func sync_cell_behavior(cell: Vector3i, saved_state: Dictionary = {}) -> void:
 		cell,
 		map_to_local(cell),
 		Basis.IDENTITY,
-		null,
-		null,
+		mesh_node,
+		col_node,
 		{},
 		saved_state
 	)
 
 	if instance != null:
 		behavior_registry.register(cell, instance)
+	else:
+		_remove_behavior_nodes(cell)
+
+
+func _remove_behavior_nodes(cell: Vector3i) -> void:
+	if not _behavior_nodes.has(cell):
+		return
+	var nodes: Dictionary = _behavior_nodes[cell]
+	for key in ["mesh", "col"]:
+		var node: Node = nodes.get(key)
+		if node != null and is_instance_valid(node):
+			node.queue_free()
+	_behavior_nodes.erase(cell)
 
 
 func interact_at(
