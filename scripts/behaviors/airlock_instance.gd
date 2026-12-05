@@ -58,39 +58,52 @@ func _on_auto_close_timeout() -> void:
 
 
 func _get_linked_airlocks() -> Array[AirlockInstance]:
-	# Собираем все шлюзы только этой структуры (корабля или станции)
 	var by_cell: Dictionary = {}
-	for child in structure.get_children():
-		if child is AirlockInstance:
-			by_cell[child.cell] = child
+
+	if not is_instance_valid(structure):
+		return []
+
+	if not "behavior_registry" in structure:
+		return []
+
+	var registry: BlockBehaviorRegistry = structure.behavior_registry
+
+	for behavior in registry.get_all_behaviors():
+		if behavior is AirlockInstance:
+			by_cell[behavior.cell] = behavior
 
 	var result: Array[AirlockInstance] = []
 	var visited: Dictionary = {cell: true}
 	var queue: Array[AirlockInstance] = [self]
+	var head := 0
 
-	while not queue.is_empty():
-		var curr: AirlockInstance = queue.pop_front()
+	while head < queue.size():
+		var curr := queue[head]
+		head += 1
 		result.append(curr)
 
 		var slide_axis := Vector3i(curr.basis.x.round())
 		var up_axis := Vector3i(curr.basis.y.round())
 
-		# 1. Верхний и нижний сосед (совпадающий поворот)
 		for v_dir in [up_axis, -up_axis]:
 			var neighbor_cell: Vector3i = curr.cell + v_dir
+
 			if by_cell.has(neighbor_cell) and not visited.has(neighbor_cell):
 				var other: AirlockInstance = by_cell[neighbor_cell]
+
 				if curr.basis.is_equal_approx(other.basis):
 					visited[neighbor_cell] = true
 					queue.append(other)
 
-		# 2. Левый и правый сосед вдоль линии двери (встречный поворот на 180°)
 		for h_dir in [slide_axis, -slide_axis]:
 			var neighbor_cell: Vector3i = curr.cell + h_dir
+
 			if by_cell.has(neighbor_cell) and not visited.has(neighbor_cell):
 				var other: AirlockInstance = by_cell[neighbor_cell]
+
 				var same_up := curr.basis.y.dot(other.basis.y) > 0.9
 				var opposite_x := curr.basis.x.dot(other.basis.x) < -0.9
+
 				if same_up and opposite_x:
 					visited[neighbor_cell] = true
 					queue.append(other)

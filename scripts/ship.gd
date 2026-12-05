@@ -97,14 +97,17 @@ func _ready() -> void:
 	max_contacts_reported = 8
 
 
-func setup_from_data(
-	blocks_data: Array[Dictionary],
-	mesh_lib: MeshLibrary,
-	cell_size: Vector3
-) -> void:
+func setup_from_data(blocks_data: Array[Dictionary],mesh_lib: MeshLibrary,cell_size: Vector3) -> void:
 	_cached_cell_size = cell_size
 	var total_mass := 0.0
 	var weighted_pos_sum := Vector3.ZERO
+
+	for block in block_data:
+		if block.has("mesh") and is_instance_valid(block["mesh"]):
+			block["mesh"].queue_free()
+
+		if block.has("col") and is_instance_valid(block["col"]):
+			block["col"].queue_free()
 
 	behavior_registry.clear()
 	block_data.clear()
