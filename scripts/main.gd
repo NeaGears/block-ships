@@ -529,7 +529,12 @@ func _try_select_engine() -> void:
 	var hit_pos: Vector3 = build_ray.get_collision_point()
 	var hit_normal: Vector3 = build_ray.get_collision_normal()
 	var hit_world := hit_pos - hit_normal * 0.1
-	var grid_pos: Vector3i = target.local_to_map(target.to_local(hit_world))
+	var local_hit := target.to_local(hit_world)
+	var grid_pos: Vector3i
+	if target is GridMap:
+		grid_pos = (target as GridMap).local_to_map(local_hit)
+	else:
+		grid_pos = (target as VoxelAsteroid).local_to_map(local_hit)
 
 	var item_id: StringName = &""
 	if target is GridMap:
