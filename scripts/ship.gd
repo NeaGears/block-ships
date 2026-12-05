@@ -35,9 +35,6 @@ var block_hp: Dictionary = {} # Vector3i -> float
 var engine_groups_data: Dictionary = {}
 var calculated_com: Vector3 = Vector3.ZERO
 
-@export_group("Двигатели")
-@export var propulsion_reference_mass: float = 1000.0
-
 func setup(ship_grid: GridMap, cells: Array) -> void:
 	var blocks_data: Array[Dictionary] = []
 
@@ -350,18 +347,13 @@ func _physics_process(delta: float) -> void:
 	if is_piloted:
 		EMSound.engine_load = float(active_thrusters) / maxf(float(total_thrusters), 1.0)
 
-	# Большой астероид содержит на порядки больше блоков, чем обычный корабль.
-	# Масштабируем доступную тягу относительно эталонной массы, иначе несколько
-	# стандартных двигателей практически не способны сдвинуть такую конструкцию.
-	var propulsion_scale := maxf(mass / maxf(propulsion_reference_mass, 1.0), 1.0)
-
 	if total_local_force != Vector3.ZERO:
 		# Не позволяем физическому телу уснуть в момент подачи тяги.
 		sleeping = false
-		apply_central_force(global_transform.basis * total_local_force * propulsion_scale)
+		apply_central_force(global_transform.basis * total_local_force)
 	if total_local_torque != Vector3.ZERO:
 		sleeping = false
-		apply_torque(global_transform.basis * total_local_torque * propulsion_scale)
+		apply_torque(global_transform.basis * total_local_torque)
 
 func _process_drills(delta: float) -> void:
 	if HelpUI.is_open or LoadingScreen.is_loading:
