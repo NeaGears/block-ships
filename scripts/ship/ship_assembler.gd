@@ -298,6 +298,7 @@ func _get_block_data(source: Node3D, cell: Vector3i) -> Dictionary:
 	elif source is VoxelAsteroid:
 		var asteroid := source as VoxelAsteroid
 		item_id = asteroid.get_cell_item_id(cell)
+		basis = asteroid.block_orientations.get(cell, Basis.IDENTITY)
 
 		if item_id == &"":
 			return {}
