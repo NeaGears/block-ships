@@ -292,7 +292,7 @@ func _rebuild_single_chunk(c_coord: Vector3i) -> void:
 	for behavior in behavior_registry.get_all_behaviors():
 		if _cell_to_chunk(behavior.cell) == c_coord:
 			excluded_cells[behavior.cell] = true
-	var raw_data := VoxelMeshBuilder.build_chunk_buffers(c_cells, cells, cell_size, excluded_cells)
+	var raw_data := VoxelMeshBuilder.build_chunk_buffers(c_cells, cells, cell_size, excluded_cells, block_orientations)
 
 
 	# 2. Сборка ArrayMesh
