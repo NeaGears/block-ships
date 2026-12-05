@@ -304,11 +304,20 @@ func _get_block_data(source: Node3D, cell: Vector3i) -> Dictionary:
 	else:
 		return {}
 
+	var assigned_groups: Variant = []
+	if item_id == &"base:engine":
+		var groups: Dictionary = {}
+		if source is VoxelAsteroid:
+			groups = (source as VoxelAsteroid).engine_groups
+		elif source is GridMap:
+			groups = _get_grid_engine_groups(source as GridMap)
+		assigned_groups = groups.get(cell, 0)
+
 	return {
 		"cell": cell,
 		"item_id": item_id,
 		"pos": source.map_to_local(cell),
 		"basis": basis,
-		"groups": ([0] if source is VoxelAsteroid and item_id == &"base:engine" else []),
+		"groups": assigned_groups,
 		"behavior_state": {}
 	}
