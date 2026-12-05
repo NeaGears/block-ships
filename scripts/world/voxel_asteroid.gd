@@ -669,6 +669,7 @@ func _detach_fragment(fragment_cells_list: Array) -> void:
 		return
 
 	var frag_dict: Dictionary = {}
+	var frag_engine_groups: Dictionary = {}
 	var frag_chunks: Dictionary = {}
 	var affected_chunks: Dictionary = {}
 	# Кэшируем вложенные словари ячеек: не ищем их через два уровня Dictionary
@@ -763,6 +764,9 @@ func _detach_fragment(fragment_cells_list: Array) -> void:
 			t = Time.get_ticks_usec()
 		frag_dict[cell] = item_id
 		frag_chunk_cells[cell] = item_id
+		if engine_groups.has(cell):
+			frag_engine_groups[cell] = engine_groups[cell]
+			engine_groups.erase(cell)
 		if sampled:
 			profile_frag_insert_us += Time.get_ticks_usec() - t
 
@@ -842,6 +846,7 @@ func _detach_fragment(fragment_cells_list: Array) -> void:
 	var fragment := VoxelAsteroid.new()
 	fragment.name = name + "_Frag"
 	fragment.global_transform = global_transform
+	fragment.engine_groups = frag_engine_groups
 	parent_node.add_child(fragment)
 
 	var node_ms := (Time.get_ticks_usec() - node_start) / 1000.0
