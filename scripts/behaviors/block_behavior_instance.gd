@@ -31,5 +31,5 @@ func get_save_data() -> Dictionary:
 	return {}
 
 
-func load_save_data(data: Dictionary) -> void:
+func load_save_data(_data: Dictionary) -> void:
 	pass
