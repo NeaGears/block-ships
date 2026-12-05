@@ -97,6 +97,10 @@ func setup_from_prebuilt_chunks(
 	mass = precomputed_mass
 	center_of_mass = precomputed_com
 
+	# Фрагменты астероидов тоже могут содержать интерактивные блоки.
+	for cell: Vector3i in cells.keys():
+		sync_cell_behavior(cell)
+
 	# Сразу строим только приоритетный чанк.
 	if _chunks.has(priority_chunk):
 		_rebuild_single_chunk(priority_chunk)
