@@ -441,10 +441,6 @@ func _input(event: InputEvent) -> void:
 		elif not config_panel.visible:
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	
-	# --- Запуск корабля (Enter) ---
-	if event.is_action_pressed(InputManager.LAUNCH_SHIP):
-		_launch_ship()
-		
 	# --- Разборка корабля (T) ---
 	if event.is_action_pressed(InputManager.DISASSEMBLE_SHIP):
 		_disassemble_ship()
@@ -571,6 +567,7 @@ func _interact_with_target() -> void:
 
 func _enter_ship(ship: RigidBody3D) -> void:
 	piloted_ship = ship
+	piloted_ship.sleeping = false
 	piloted_ship.set_drill_inventory(inventory_ui)
 	piloted_ship.set_piloted(true)
 
@@ -687,7 +684,7 @@ func _update_mode_hud() -> void:
 	elif is_idle_mode:
 		game_hud.set_mode("РЕЖИМ: IDLE (F — кокпит/шлюз, 1 — мультитул, 2–6 — стройка)", Color(0.8, 0.85, 0.9))
 	else:
-		game_hud.set_mode("РЕЖИМ: СТРОИТЕЛЬСТВО (ЛКМ — поставить, R — поворот, ENTER — запуск)", Color(0.7, 1.0, 0.7))
+		game_hud.set_mode("РЕЖИМ: СТРОИТЕЛЬСТВО (ЛКМ — поставить, R — поворот, F — интеракция)", Color(0.7, 1.0, 0.7))
 		
 func _on_hotbar_slot_changed(active_id: StringName) -> void:
 	is_tool_mode = (active_id == Items_db.MULTITOOL_ID)
