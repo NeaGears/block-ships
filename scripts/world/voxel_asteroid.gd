@@ -12,6 +12,7 @@ const CHUNK_SIZE := 8
 var behavior_registry := BlockBehaviorRegistry.new()
 var behavior_factory := BlockBehaviorFactory.new()
 var cells: Dictionary = {}          # Vector3i -> Static item ID
+var engine_groups: Dictionary = {}   # Vector3i -> int
 var _behavior_nodes: Dictionary = {} # Vector3i -> {mesh, col}
 var _mesh_lib: MeshLibrary
 var cell_size: Vector3 = Vector3.ONE
@@ -432,6 +433,7 @@ func set_cell_item_id(cell: Vector3i, item_id: StringName) -> void:
 		if not cells.has(cell):
 			return
 		var old_id: StringName = cells[cell]
+		engine_groups.erase(cell)
 		behavior_registry.remove(cell, true)
 		_remove_behavior_nodes(cell)
 
@@ -471,6 +473,11 @@ func set_cell_item_id(cell: Vector3i, item_id: StringName) -> void:
 			if old_id != &"":
 				behavior_registry.remove(cell)
 				_remove_behavior_nodes(cell)
+
+			if item_id == &"base:engine" and not engine_groups.has(cell):
+				engine_groups[cell] = 0
+			elif item_id != &"base:engine":
+				engine_groups.erase(cell)
 
 			sync_cell_behavior(cell)
 		_update_affected_chunks(cell, c_coord)
@@ -920,6 +927,16 @@ func get_behavior_at(cell: Vector3i) -> BlockBehaviorInstance:
 	return behavior_registry.get_behavior(cell)
 
 
+func set_engine_group(cell: Vector3i, group_idx: int) -> void:
+	if get_cell_item_id(cell) != &"base:engine":
+		return
+
+	engine_groups[cell] = group_idx
+	var behavior := behavior_registry.get_behavior(cell)
+	if behavior is ThrusterInstance:
+		(behavior as ThrusterInstance).groups = [group_idx]
+
+
 func sync_cell_behavior(cell: Vector3i, saved_state: Dictionary = {}) -> void:
 	var item_id := get_cell_item_id(cell)
 	var block_def: BlockDef = Items_db.get_def_by_id(item_id)
@@ -968,7 +985,7 @@ func sync_cell_behavior(cell: Vector3i, saved_state: Dictionary = {}) -> void:
 		Basis.IDENTITY,
 		mesh_node,
 		col_node,
-		{},
+		{"groups": engine_groups.get(cell, 0)},
 		saved_state
 	)
 
