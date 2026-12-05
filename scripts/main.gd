@@ -27,7 +27,7 @@ var selected_engine_pos: Vector3i = Vector3i.ZERO
 var engine_groups: Dictionary = {}
 var piloted_ship: RigidBody3D = null
 var cockpit_look_angles: Vector2 = Vector2.ZERO
-var selected_engine_grid: GridMap = null
+var selected_engine_grid: Node3D = null
 const MOUSE_SENSITIVITY := 0.003
 var status_timer: float = 0.0
 var game_hud: GameHUD = null
@@ -85,38 +85,38 @@ func _update_ghost_overlay_color(block_id: StringName) -> void:
 
 	ghost_block.material_overlay = _ghost_overlay_mat
 
+const LARGE_SHIP_WARNING_BLOCK_COUNT := 1000
+var _launch_warning_dialog: ConfirmationDialog
+var _pending_launch_source: Node3D
+var _pending_launch_cell: Vector3i
+var _player_process_mode_before_launch_warning: int = Node.PROCESS_MODE_INHERIT
+var _mouse_mode_before_launch_warning: int = Input.MOUSE_MODE_CAPTURED
+
 func _launch_ship() -> void:
 	build_ray.force_raycast_update()
-
 	if not build_ray.is_colliding():
 		print("Наведите прицел на блок кокпита!")
 		return
 
 	var source := build_ray.get_collider() as Node3D
-
 	if not (source is GridMap) and not (source is VoxelAsteroid):
 		print("Наведите прицел на блок кокпита!")
 		return
 
 	var hit_pos: Vector3 = build_ray.get_collision_point()
 	var hit_normal: Vector3 = build_ray.get_collision_normal()
-	var inside_block_world: Vector3 = hit_pos - hit_normal * 0.1
-	var local_pos := source.to_local(inside_block_world)
-
+	var local_pos := source.to_local(hit_pos - hit_normal * 0.1)
 	var target_cell: Vector3i
 	var item_id: StringName
 
 	if source is GridMap:
 		var target_grid := source as GridMap
 		target_cell = target_grid.local_to_map(local_pos)
-
 		var mesh_idx := target_grid.get_cell_item(target_cell)
 		if mesh_idx == GridMap.INVALID_CELL_ITEM:
 			return
-
 		item_id = Items_db.items_registry.get_item_id_for_mesh_index(mesh_idx)
-
-	elif source is VoxelAsteroid:
+	else:
 		var asteroid := source as VoxelAsteroid
 		target_cell = asteroid.local_to_map(local_pos)
 		item_id = asteroid.get_cell_item_id(target_cell)
@@ -125,13 +125,80 @@ func _launch_ship() -> void:
 		print("Сборка возможна только при наведении на блок кокпита!")
 		return
 
-	ship_assembler.assemble(
+	var block_count := _get_structure_block_count(source)
+	if block_count >= LARGE_SHIP_WARNING_BLOCK_COUNT:
+		_pending_launch_source = source
+		_pending_launch_cell = target_cell
+		_show_large_ship_warning(block_count)
+		return
+
+	_assemble_ship_from_source(source, target_cell)
+
+
+func _get_structure_block_count(source: Node3D) -> int:
+	if source is VoxelAsteroid:
+		return (source as VoxelAsteroid).get_used_cells().size()
+	if source is GridMap:
+		return (source as GridMap).get_used_cells().size()
+	return 0
+
+
+func _show_large_ship_warning(block_count: int) -> void:
+	if _launch_warning_dialog == null:
+		_launch_warning_dialog = ConfirmationDialog.new()
+		_launch_warning_dialog.title = "Большой корабль"
+		_launch_warning_dialog.ok_button_text = "Запустить"
+		_launch_warning_dialog.cancel_button_text = "Отмена"
+		_launch_warning_dialog.confirmed.connect(_on_large_ship_launch_confirmed)
+		_launch_warning_dialog.canceled.connect(_on_large_ship_launch_cancelled)
+		_launch_warning_dialog.close_requested.connect(_on_large_ship_launch_cancelled)
+		_launch_warning_dialog.min_size = Vector2i(560, 220)
+		add_child(_launch_warning_dialog)
+
+	_launch_warning_dialog.dialog_text = "Конструкция содержит %d блоков.\n\nСборка и запуск такого корабля могут вызвать сильное падение производительности, зависание игры или нестабильную работу.\n\nПродолжить?" % block_count
+
+	# Пока окно открыто, игрок не двигается и не получает клавиатурный ввод.
+	if player != null:
+		_player_process_mode_before_launch_warning = player.process_mode
+		player.process_mode = Node.PROCESS_MODE_DISABLED
+	_mouse_mode_before_launch_warning = Input.mouse_mode
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	_launch_warning_dialog.popup_centered(Vector2i(560, 220))
+
+
+func _restore_input_after_launch_warning() -> void:
+	if player != null and is_instance_valid(player):
+		player.process_mode = _player_process_mode_before_launch_warning
+	Input.mouse_mode = _mouse_mode_before_launch_warning
+
+
+func _on_large_ship_launch_confirmed() -> void:
+	var source := _pending_launch_source
+	var cell := _pending_launch_cell
+	_pending_launch_source = null
+	_restore_input_after_launch_warning()
+	if not is_instance_valid(source):
+		return
+	_assemble_ship_from_source(source, cell)
+
+
+func _on_large_ship_launch_cancelled() -> void:
+	_pending_launch_source = null
+	_restore_input_after_launch_warning()
+
+
+func _assemble_ship_from_source(source: Node3D, target_cell: Vector3i) -> void:
+	if not is_instance_valid(source):
+		return
+	var ship := ship_assembler.assemble(
 		source,
 		target_cell,
 		ship_scene,
 		get_parent(),
 		grid_map
 	)
+	if ship != null:
+		_enter_ship(ship)
 
 func _attach_ghost_wireframe(parent_ghost: MeshInstance3D, cell_size: Vector3) -> void:
 	if parent_ghost.has_node("WireframeBox"):
@@ -337,7 +404,13 @@ func _on_multitool_progress_updated(ratio: float) -> void:
 		mining_ring.progress = ratio
 
 func _input(event: InputEvent) -> void:
-	
+	# Во время предупреждения пропускаем только мышь, чтобы кнопки окна
+	# оставались доступными, а клавиатура не управляла ни игроком, ни диалогом.
+	if _launch_warning_dialog != null and _launch_warning_dialog.visible:
+		if not (event is InputEventMouse):
+			get_viewport().set_input_as_handled()
+		return
+
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.keycode == KEY_F5:
 			var err: Error = SaveManager.save_game(player, inventory_ui)
@@ -439,10 +512,6 @@ func _input(event: InputEvent) -> void:
 		elif not config_panel.visible:
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	
-	# --- Запуск корабля (Enter) ---
-	if event.is_action_pressed(InputManager.LAUNCH_SHIP):
-		_launch_ship()
-		
 	# --- Разборка корабля (T) ---
 	if event.is_action_pressed(InputManager.DISASSEMBLE_SHIP):
 		_disassemble_ship()
@@ -521,28 +590,46 @@ func _get_build_placement() -> Dictionary:
 
 func _try_select_engine() -> void:
 	build_ray.force_raycast_update()
-	if build_ray.is_colliding() and build_ray.get_collider() is GridMap:
-		var target_grid: GridMap = build_ray.get_collider()
-		var hit_pos = build_ray.get_collision_point()
-		var hit_normal = build_ray.get_collision_normal()
-		var hit_world = hit_pos - hit_normal * 0.1
-		var grid_pos = target_grid.local_to_map(target_grid.to_local(hit_world))
-		
-		if Items_db.items_registry.get_item_id_for_mesh_index(target_grid.get_cell_item(grid_pos)) == &"base:engine":
-			selected_engine_grid = target_grid
-			selected_engine_pos = grid_pos
-			has_selected_engine = true
-			config_panel.visible = true
-			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-		else:
-			#print("Это не двигатель.")
-			pass
+	if not build_ray.is_colliding():
+		return
+
+	var target := build_ray.get_collider() as Node3D
+	if not (target is GridMap) and not (target is VoxelAsteroid):
+		return
+
+	var hit_pos: Vector3 = build_ray.get_collision_point()
+	var hit_normal: Vector3 = build_ray.get_collision_normal()
+	var hit_world := hit_pos - hit_normal * 0.1
+	var local_hit := target.to_local(hit_world)
+	var grid_pos: Vector3i
+	if target is GridMap:
+		grid_pos = (target as GridMap).local_to_map(local_hit)
+	else:
+		grid_pos = (target as VoxelAsteroid).local_to_map(local_hit)
+
+	var item_id: StringName = &""
+	if target is GridMap:
+		var mesh_idx := (target as GridMap).get_cell_item(grid_pos)
+		if mesh_idx != GridMap.INVALID_CELL_ITEM:
+			item_id = Items_db.items_registry.get_item_id_for_mesh_index(mesh_idx)
+	else:
+		item_id = (target as VoxelAsteroid).get_cell_item_id(grid_pos)
+
+	if item_id == &"base:engine":
+		selected_engine_grid = target
+		selected_engine_pos = grid_pos
+		has_selected_engine = true
+		config_panel.visible = true
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 func _on_group_selected(group_idx: int) -> void:
 	if has_selected_engine and is_instance_valid(selected_engine_grid):
-		var groups := _get_grid_engine_groups(selected_engine_grid)
-		groups[selected_engine_pos] = group_idx
-		#print("Двигатель ", selected_engine_pos, " назначен на группу ", group_idx)
+		if selected_engine_grid is VoxelAsteroid:
+			(selected_engine_grid as VoxelAsteroid).set_engine_group(selected_engine_pos, group_idx)
+		else:
+			var groups := _get_grid_engine_groups(selected_engine_grid)
+			groups[selected_engine_pos] = group_idx
+
 		config_panel.visible = false
 		has_selected_engine = false
 		selected_engine_grid = null
@@ -569,6 +656,7 @@ func _interact_with_target() -> void:
 
 func _enter_ship(ship: RigidBody3D) -> void:
 	piloted_ship = ship
+	piloted_ship.sleeping = false
 	piloted_ship.set_drill_inventory(inventory_ui)
 	piloted_ship.set_piloted(true)
 
@@ -659,9 +747,12 @@ func align_to_normal(hit_normal: Vector3) -> Basis:
 
 	
 func _get_grid_engine_groups(grid) -> Dictionary:
+	if grid is VoxelAsteroid:
+		return (grid as VoxelAsteroid).engine_groups
+
 	if not (grid is GridMap):
 		return {}
-	
+
 	if not grid.has_meta("engine_groups"):
 		grid.set_meta("engine_groups", {})
 	return grid.get_meta("engine_groups")
@@ -685,7 +776,7 @@ func _update_mode_hud() -> void:
 	elif is_idle_mode:
 		game_hud.set_mode("РЕЖИМ: IDLE (F — кокпит/шлюз, 1 — мультитул, 2–6 — стройка)", Color(0.8, 0.85, 0.9))
 	else:
-		game_hud.set_mode("РЕЖИМ: СТРОИТЕЛЬСТВО (ЛКМ — поставить, R — поворот, ENTER — запуск)", Color(0.7, 1.0, 0.7))
+		game_hud.set_mode("РЕЖИМ: СТРОИТЕЛЬСТВО (ЛКМ — поставить, R — поворот, F — интеракция)", Color(0.7, 1.0, 0.7))
 		
 func _on_hotbar_slot_changed(active_id: StringName) -> void:
 	is_tool_mode = (active_id == Items_db.MULTITOOL_ID)
@@ -850,14 +941,17 @@ func _place_block() -> void:
 		var orientation_idx: int = target.get_orthogonal_index_from_basis(cell_basis)
 		target.set_cell_item(new_grid_pos, current_block_index, orientation_idx)
 	else:
-		# VoxelAsteroid реализует совместимый set_cell_item(cell, mesh_index).
-		target.set_cell_item(new_grid_pos, current_block_index)
+		# Астероид хранит ориентацию клетки отдельно от геометрии чанка.
+		(target as VoxelAsteroid).set_cell_item(new_grid_pos, current_block_index, cell_basis)
+
+	# Назначаем двигателю группу по умолчанию до создания его поведения.
+	# Для астероида это также гарантирует, что ThrusterInstance сразу получит группу.
+	if current_block_id == &"base:engine":
+		var groups := _get_grid_engine_groups(target)
+		groups[new_grid_pos] = 0
 
 	if target.has_method("sync_cell_behavior"):
 		target.sync_cell_behavior(new_grid_pos)
 
-	if current_block_id == &"base:engine" and target is GridMap:
-		var groups := _get_grid_engine_groups(target)
-		groups[new_grid_pos] = 0
-
 	inventory_ui.consume_item(current_block_id, 1)
+

@@ -8,14 +8,14 @@ func assemble(
 	ship_scene: PackedScene,
 	ship_parent: Node,
 	primary_grid: GridMap
-) -> void:
+) -> RigidBody3D:
 	var cockpit_data := _get_block_data(source, target_cell)
 
 	if cockpit_data.is_empty():
-		return
+		return null
 
 	if cockpit_data["item_id"] != &"base:cockpit":
-		return
+		return null
 
 	var ship_cells: Array[Vector3i]
 
@@ -26,7 +26,7 @@ func assemble(
 		ship_cells = _collect_connected_from(source, target_cell)
 
 	if ship_cells.is_empty():
-		return
+		return null
 
 	var mesh_lib: MeshLibrary
 	var cell_size: Vector3
@@ -42,7 +42,7 @@ func assemble(
 
 	if mesh_lib == null:
 		push_error("ShipAssembler: у источника отсутствует MeshLibrary")
-		return
+		return null
 
 	var blocks_data: Array[Dictionary] = []
 
@@ -55,13 +55,13 @@ func assemble(
 		if source.has_method("get_behavior_at"):
 			var behavior = source.get_behavior_at(cell)
 
-			if behavior != null and behavior.has_method("serialize_state"):
-				data["behavior_state"] = behavior.serialize_state()
+			if behavior != null and behavior.has_method("get_save_data"):
+				data["behavior_state"] = behavior.get_save_data()
 
 		blocks_data.append(data)
 
 	if blocks_data.is_empty():
-		return
+		return null
 
 	var ship = ship_scene.instantiate()
 	ship_parent.add_child(ship)
@@ -99,6 +99,7 @@ func assemble(
 			target_grid.queue_free()
 
 	print("Корабль собран! Блоков: ", blocks_data.size())
+	return ship as RigidBody3D
 
 
 func _get_grid_engine_groups(target_grid: GridMap) -> Dictionary:
@@ -175,8 +176,8 @@ func disassemble(
 		var behavior_state: Dictionary = {}
 		var behavior = target_ship.get_behavior_at(data["cell"])
 
-		if behavior != null and behavior.has_method("serialize_state"):
-			behavior_state = behavior.serialize_state()
+		if behavior != null and behavior.has_method("get_save_data"):
+			behavior_state = behavior.get_save_data()
 
 		planned_blocks.append({
 			"cell": target_cell,
@@ -297,17 +298,27 @@ func _get_block_data(source: Node3D, cell: Vector3i) -> Dictionary:
 	elif source is VoxelAsteroid:
 		var asteroid := source as VoxelAsteroid
 		item_id = asteroid.get_cell_item_id(cell)
+		basis = asteroid.block_orientations.get(cell, Basis.IDENTITY)
 
 		if item_id == &"":
 			return {}
 	else:
 		return {}
 
+	var assigned_groups: Variant = []
+	if item_id == &"base:engine":
+		var groups: Dictionary = {}
+		if source is VoxelAsteroid:
+			groups = (source as VoxelAsteroid).engine_groups
+		elif source is GridMap:
+			groups = _get_grid_engine_groups(source as GridMap)
+		assigned_groups = groups.get(cell, 0)
+
 	return {
 		"cell": cell,
 		"item_id": item_id,
 		"pos": source.map_to_local(cell),
 		"basis": basis,
-		"groups": [],
+		"groups": assigned_groups,
 		"behavior_state": {}
 	}

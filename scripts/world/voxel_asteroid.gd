@@ -12,6 +12,9 @@ const CHUNK_SIZE := 8
 var behavior_registry := BlockBehaviorRegistry.new()
 var behavior_factory := BlockBehaviorFactory.new()
 var cells: Dictionary = {}          # Vector3i -> Static item ID
+var engine_groups: Dictionary = {}   # Vector3i -> int
+var block_orientations: Dictionary = {} # Vector3i -> Basis
+var _behavior_nodes: Dictionary = {} # Vector3i -> {mesh, col}
 var _mesh_lib: MeshLibrary
 var cell_size: Vector3 = Vector3.ONE
 
@@ -96,6 +99,10 @@ func setup_from_prebuilt_chunks(
 	mass = precomputed_mass
 	center_of_mass = precomputed_com
 
+	# Фрагменты астероидов тоже могут содержать интерактивные блоки.
+	for cell: Vector3i in cells.keys():
+		sync_cell_behavior(cell)
+
 	# Сразу строим только приоритетный чанк.
 	if _chunks.has(priority_chunk):
 		_rebuild_single_chunk(priority_chunk)
@@ -131,6 +138,9 @@ func setup(
 		center_of_mass = precomputed_com
 	else:
 		_recalculate_mass_and_com()
+
+	for cell: Vector3i in cells.keys():
+		sync_cell_behavior(cell)
 
 	if not cells.is_empty():
 		var first_cell: Vector3i = cells.keys()[0]
@@ -193,6 +203,13 @@ func setup_from_template(
 		center_of_mass = precomputed_com
 	else:
 		_recalculate_mass_and_com()
+
+	# Шаблонные чанки были построены без учёта интерактивных блоков.
+	# Регистрируем их поведения и перестраиваем визуал/коллизии чанков.
+	for cell: Vector3i in cells.keys():
+		sync_cell_behavior(cell)
+	for c_coord: Vector3i in _chunks.keys():
+		_rebuild_single_chunk(c_coord)
 
 func _cell_to_chunk(cell: Vector3i) -> Vector3i:
 	return Vector3i(
@@ -271,7 +288,11 @@ func _rebuild_single_chunk(c_coord: Vector3i) -> void:
 
 	# 1. Построение геометрических буферов
 
-	var raw_data := VoxelMeshBuilder.build_chunk_buffers(c_cells, cells, cell_size)
+	var excluded_cells: Dictionary = {}
+	for behavior in behavior_registry.get_all_behaviors():
+		if _cell_to_chunk(behavior.cell) == c_coord:
+			excluded_cells[behavior.cell] = true
+	var raw_data := VoxelMeshBuilder.build_chunk_buffers(c_cells, cells, cell_size, excluded_cells, block_orientations)
 
 
 	# 2. Сборка ArrayMesh
@@ -395,7 +416,7 @@ func get_used_cells() -> Array[Vector3i]:
 	res.assign(cells.keys())
 	return res
 
-func set_cell_item(cell: Vector3i, mesh_index: int) -> void:
+func set_cell_item(cell: Vector3i, mesh_index: int, orientation_basis: Basis = Basis.IDENTITY) -> void:
 	if mesh_index == GridMap.INVALID_CELL_ITEM:
 		set_cell_item_id(cell, &"")
 		return
@@ -403,18 +424,20 @@ func set_cell_item(cell: Vector3i, mesh_index: int) -> void:
 	if item_id == &"":
 		push_warning("VoxelAsteroid: неизвестный MeshLibrary index: " + str(mesh_index))
 		return
-	set_cell_item_id(cell, item_id)
+	set_cell_item_id(cell, item_id, orientation_basis)
 
 
-func set_cell_item_id(cell: Vector3i, item_id: StringName) -> void:
+func set_cell_item_id(cell: Vector3i, item_id: StringName, orientation_basis: Basis = Basis.IDENTITY) -> void:
 	var c_coord := _cell_to_chunk(cell)
 
 	if item_id == &"":
 		if not cells.has(cell):
 			return
 		var old_id: StringName = cells[cell]
+		engine_groups.erase(cell)
+		block_orientations.erase(cell)
 		behavior_registry.remove(cell, true)
-
+		_remove_behavior_nodes(cell)
 
 		cells.erase(cell)
 		_cells_version += 1
@@ -439,6 +462,7 @@ func set_cell_item_id(cell: Vector3i, item_id: StringName) -> void:
 			_cells_version += 1
 		
 		cells[cell] = item_id
+		block_orientations[cell] = orientation_basis.orthonormalized()
 		if not _chunks.has(c_coord):
 			_chunks[c_coord] = {"cells": {}, "mesh_inst": null, "col_shape": null}
 		_chunks[c_coord]["cells"][cell] = item_id
@@ -451,8 +475,19 @@ func set_cell_item_id(cell: Vector3i, item_id: StringName) -> void:
 		if old_id != item_id:
 			if old_id != &"":
 				behavior_registry.remove(cell)
+				_remove_behavior_nodes(cell)
+
+			if item_id == &"base:engine" and not engine_groups.has(cell):
+				engine_groups[cell] = 0
+			elif item_id != &"base:engine":
+				engine_groups.erase(cell)
 
 			sync_cell_behavior(cell)
+		elif behavior_registry.has_behavior(cell):
+			behavior_registry.remove(cell, true)
+			_remove_behavior_nodes(cell)
+			sync_cell_behavior(cell)
+
 		_update_affected_chunks(cell, c_coord)
 
 
@@ -642,6 +677,8 @@ func _detach_fragment(fragment_cells_list: Array) -> void:
 		return
 
 	var frag_dict: Dictionary = {}
+	var frag_engine_groups: Dictionary = {}
+	var frag_block_orientations: Dictionary = {}
 	var frag_chunks: Dictionary = {}
 	var affected_chunks: Dictionary = {}
 	# Кэшируем вложенные словари ячеек: не ищем их через два уровня Dictionary
@@ -736,6 +773,15 @@ func _detach_fragment(fragment_cells_list: Array) -> void:
 			t = Time.get_ticks_usec()
 		frag_dict[cell] = item_id
 		frag_chunk_cells[cell] = item_id
+		if block_orientations.has(cell):
+			frag_block_orientations[cell] = block_orientations[cell]
+			block_orientations.erase(cell)
+		if engine_groups.has(cell):
+			frag_engine_groups[cell] = engine_groups[cell]
+			engine_groups.erase(cell)
+		if behavior_registry.has_behavior(cell):
+			behavior_registry.remove(cell, true)
+		_remove_behavior_nodes(cell)
 		if sampled:
 			profile_frag_insert_us += Time.get_ticks_usec() - t
 
@@ -815,6 +861,8 @@ func _detach_fragment(fragment_cells_list: Array) -> void:
 	var fragment := VoxelAsteroid.new()
 	fragment.name = name + "_Frag"
 	fragment.global_transform = global_transform
+	fragment.engine_groups = frag_engine_groups
+	fragment.block_orientations = frag_block_orientations
 	parent_node.add_child(fragment)
 
 	var node_ms := (Time.get_ticks_usec() - node_start) / 1000.0
@@ -900,33 +948,84 @@ func get_behavior_at(cell: Vector3i) -> BlockBehaviorInstance:
 	return behavior_registry.get_behavior(cell)
 
 
+func set_engine_group(cell: Vector3i, group_idx: int) -> void:
+	if get_cell_item_id(cell) != &"base:engine":
+		return
+
+	engine_groups[cell] = group_idx
+	var behavior := behavior_registry.get_behavior(cell)
+	if behavior is ThrusterInstance:
+		(behavior as ThrusterInstance).groups = [group_idx]
+
+
 func sync_cell_behavior(cell: Vector3i, saved_state: Dictionary = {}) -> void:
 	var item_id := get_cell_item_id(cell)
 	var block_def: BlockDef = Items_db.get_def_by_id(item_id)
 
 	if block_def == null or block_def.behavior == null:
 		behavior_registry.remove(cell)
+		_remove_behavior_nodes(cell)
 		return
 
 	# Не создаём повторно уже существующее поведение.
 	if behavior_registry.has_behavior(cell):
 		return
 
+	var mesh_node: MeshInstance3D = null
+	var col_node: CollisionShape3D = null
+	var mesh_index := Items_db.items_registry.get_mesh_index(item_id)
+	if _mesh_lib != null and mesh_index >= 0:
+		var block_mesh := _mesh_lib.get_item_mesh(mesh_index)
+		if block_mesh != null:
+			mesh_node = MeshInstance3D.new()
+			mesh_node.name = "InteractiveBlock_%d_%d_%d" % [cell.x, cell.y, cell.z]
+			mesh_node.mesh = block_mesh
+			var item_transform := _mesh_lib.get_item_mesh_transform(mesh_index)
+			var cell_basis: Basis = block_orientations.get(cell, Basis.IDENTITY)
+			mesh_node.transform = Transform3D(
+				cell_basis * item_transform.basis,
+				map_to_local(cell) + cell_basis * item_transform.origin
+			)
+			add_child(mesh_node)
+
+		var shapes := _mesh_lib.get_item_shapes(mesh_index)
+		if not shapes.is_empty():
+			col_node = CollisionShape3D.new()
+			col_node.name = "InteractiveBlockCol_%d_%d_%d" % [cell.x, cell.y, cell.z]
+			col_node.shape = shapes.front()
+			col_node.transform = mesh_node.transform if mesh_node != null else Transform3D(Basis.IDENTITY, map_to_local(cell))
+			add_child(col_node)
+
+	_behavior_nodes[cell] = {"mesh": mesh_node, "col": col_node}
+
 	var instance := behavior_factory.create(
 		block_def.behavior,
 		self,
 		self,
 		cell,
-		map_to_local(cell),
-		Basis.IDENTITY,
-		null,
-		null,
-		{},
+		map_to_local(cell) + block_orientations.get(cell, Basis.IDENTITY) * _mesh_lib.get_item_mesh_transform(mesh_index).origin,
+		block_orientations.get(cell, Basis.IDENTITY) * _mesh_lib.get_item_mesh_transform(mesh_index).basis,
+		mesh_node,
+		col_node,
+		{"groups": engine_groups.get(cell, 0)},
 		saved_state
 	)
 
 	if instance != null:
 		behavior_registry.register(cell, instance)
+	else:
+		_remove_behavior_nodes(cell)
+
+
+func _remove_behavior_nodes(cell: Vector3i) -> void:
+	if not _behavior_nodes.has(cell):
+		return
+	var nodes: Dictionary = _behavior_nodes[cell]
+	for key in ["mesh", "col"]:
+		var node: Node = nodes.get(key)
+		if node != null and is_instance_valid(node):
+			node.queue_free()
+	_behavior_nodes.erase(cell)
 
 
 func interact_at(

@@ -323,7 +323,7 @@ static func _get_material_for_item(item_id: StringName, mesh_lib: MeshLibrary) -
 
 	return mat
 
-static func build_chunk_buffers(target_cells: Dictionary, all_cells: Dictionary, cell_size: Vector3 = Vector3.ONE) -> Dictionary:
+static func build_chunk_buffers(target_cells: Dictionary, all_cells: Dictionary, cell_size: Vector3 = Vector3.ONE, excluded_cells: Dictionary = {}, orientations: Dictionary = {}) -> Dictionary:
 	var buffers: Dictionary = {}
 	var col_faces := PackedVector3Array()
 	if target_cells.is_empty():
@@ -334,13 +334,26 @@ static func build_chunk_buffers(target_cells: Dictionary, all_cells: Dictionary,
 
 
 	for cell: Vector3i in target_cells.keys():
+		if excluded_cells.has(cell):
+			continue
 		var item_id: StringName = target_cells[cell]
 		var block_center := Vector3(cell) * cell_size
 		var uv_mode: int = _uv_mode_cache.get(item_id, BlockDef.UVMode.PER_BLOCK)
-		for face in FACES:
-			var neighbor: Vector3i = cell + face["dir"]
+		var orientation: Basis = orientations.get(cell, Basis.IDENTITY)
+		var inverse_orientation := orientation.inverse()
+		for world_face in FACES:
+			var neighbor: Vector3i = cell + world_face["dir"]
 			if all_cells.has(neighbor) and _is_block_solid(all_cells[neighbor]):
 				continue
+
+			# Подбираем локальную грань блока, которая после поворота смотрит
+			# в направление текущей мировой грани. Так поворачиваются и UV.
+			var local_face: Dictionary = world_face
+			var local_normal: Vector3 = (inverse_orientation * world_face["normal"]).round()
+			for candidate in FACES:
+				if candidate["normal"].dot(local_normal) > 0.99:
+					local_face = candidate
+					break
 
 			var buf: Dictionary
 			if buffers.has(item_id):
@@ -353,16 +366,16 @@ static func build_chunk_buffers(target_cells: Dictionary, all_cells: Dictionary,
 				}
 				buffers[item_id] = buf
 
-			var v: Array = face["verts"]
-			var uvs: Array = _get_face_uvs(item_id, face)
-			var normal: Vector3 = face["normal"]
+			var local_verts: Array = local_face["verts"]
+			var uvs: Array = _get_face_uvs(item_id, local_face)
+			var normal: Vector3 = world_face["normal"]
 
 			var verts_arr: PackedVector3Array = buf["verts"]
 			var norms_arr: PackedVector3Array = buf["normals"]
 			var uvs_arr: PackedVector2Array = buf["uvs"]
 
 			for idx in tri_indices:
-				var vert_pos: Vector3 = block_center + v[idx] * cell_size
+				var vert_pos: Vector3 = block_center + (orientation * local_verts[idx]) * cell_size
 				verts_arr.append(vert_pos)
 				norms_arr.append(normal)
 				uvs_arr.append(uvs[idx])

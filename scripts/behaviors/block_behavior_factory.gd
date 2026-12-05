@@ -33,7 +33,7 @@ func create(
 		extra_data
 	)
 
-	if not saved_state.is_empty() and instance.has_method("deserialize_state"):
-		instance.deserialize_state(saved_state)
+	if not saved_state.is_empty() and instance.has_method("load_save_data"):
+		instance.load_save_data(saved_state)
 
 	return instance

@@ -109,3 +109,19 @@ func _get_linked_airlocks() -> Array[AirlockInstance]:
 					queue.append(other)
 
 	return result
+
+
+func get_save_data() -> Dictionary:
+	return {"is_open": is_open}
+
+
+func load_save_data(data: Dictionary) -> void:
+	is_open = bool(data.get("is_open", false))
+	if is_node_ready():
+		set_door_state(is_open)
+	elif is_open:
+		if col_node != null:
+			col_node.disabled = true
+		if mesh_node != null:
+			mesh_node.position = local_pos + basis.x * slide_distance
+			mesh_node.scale = Vector3(0.15, 0.95, 0.95)
