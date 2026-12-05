@@ -13,6 +13,7 @@ var behavior_registry := BlockBehaviorRegistry.new()
 var behavior_factory := BlockBehaviorFactory.new()
 var cells: Dictionary = {}          # Vector3i -> Static item ID
 var engine_groups: Dictionary = {}   # Vector3i -> int
+var block_orientations: Dictionary = {} # Vector3i -> Basis
 var _behavior_nodes: Dictionary = {} # Vector3i -> {mesh, col}
 var _mesh_lib: MeshLibrary
 var cell_size: Vector3 = Vector3.ONE
@@ -415,7 +416,7 @@ func get_used_cells() -> Array[Vector3i]:
 	res.assign(cells.keys())
 	return res
 
-func set_cell_item(cell: Vector3i, mesh_index: int) -> void:
+func set_cell_item(cell: Vector3i, mesh_index: int, orientation_basis: Basis = Basis.IDENTITY) -> void:
 	if mesh_index == GridMap.INVALID_CELL_ITEM:
 		set_cell_item_id(cell, &"")
 		return
@@ -423,10 +424,10 @@ func set_cell_item(cell: Vector3i, mesh_index: int) -> void:
 	if item_id == &"":
 		push_warning("VoxelAsteroid: неизвестный MeshLibrary index: " + str(mesh_index))
 		return
-	set_cell_item_id(cell, item_id)
+	set_cell_item_id(cell, item_id, orientation_basis)
 
 
-func set_cell_item_id(cell: Vector3i, item_id: StringName) -> void:
+func set_cell_item_id(cell: Vector3i, item_id: StringName, orientation_basis: Basis = Basis.IDENTITY) -> void:
 	var c_coord := _cell_to_chunk(cell)
 
 	if item_id == &"":
@@ -434,6 +435,7 @@ func set_cell_item_id(cell: Vector3i, item_id: StringName) -> void:
 			return
 		var old_id: StringName = cells[cell]
 		engine_groups.erase(cell)
+		block_orientations.erase(cell)
 		behavior_registry.remove(cell, true)
 		_remove_behavior_nodes(cell)
 
@@ -460,6 +462,7 @@ func set_cell_item_id(cell: Vector3i, item_id: StringName) -> void:
 			_cells_version += 1
 		
 		cells[cell] = item_id
+		block_orientations[cell] = orientation_basis.orthonormalized()
 		if not _chunks.has(c_coord):
 			_chunks[c_coord] = {"cells": {}, "mesh_inst": null, "col_shape": null}
 		_chunks[c_coord]["cells"][cell] = item_id
@@ -481,6 +484,10 @@ func set_cell_item_id(cell: Vector3i, item_id: StringName) -> void:
 
 			sync_cell_behavior(cell)
 		_update_affected_chunks(cell, c_coord)
+		elif old_id == item_id and behavior_registry.has_behavior(cell):
+			behavior_registry.remove(cell, true)
+			_remove_behavior_nodes(cell)
+			sync_cell_behavior(cell)
 
 
 func _update_affected_chunks(cell: Vector3i, c_coord: Vector3i) -> void:
@@ -670,6 +677,7 @@ func _detach_fragment(fragment_cells_list: Array) -> void:
 
 	var frag_dict: Dictionary = {}
 	var frag_engine_groups: Dictionary = {}
+	var frag_block_orientations: Dictionary = {}
 	var frag_chunks: Dictionary = {}
 	var affected_chunks: Dictionary = {}
 	# Кэшируем вложенные словари ячеек: не ищем их через два уровня Dictionary
@@ -764,6 +772,9 @@ func _detach_fragment(fragment_cells_list: Array) -> void:
 			t = Time.get_ticks_usec()
 		frag_dict[cell] = item_id
 		frag_chunk_cells[cell] = item_id
+		if block_orientations.has(cell):
+			frag_block_orientations[cell] = block_orientations[cell]
+			block_orientations.erase(cell)
 		if engine_groups.has(cell):
 			frag_engine_groups[cell] = engine_groups[cell]
 			engine_groups.erase(cell)
@@ -850,6 +861,7 @@ func _detach_fragment(fragment_cells_list: Array) -> void:
 	fragment.name = name + "_Frag"
 	fragment.global_transform = global_transform
 	fragment.engine_groups = frag_engine_groups
+	fragment.block_orientations = frag_block_orientations
 	parent_node.add_child(fragment)
 
 	var node_ms := (Time.get_ticks_usec() - node_start) / 1000.0
@@ -968,9 +980,10 @@ func sync_cell_behavior(cell: Vector3i, saved_state: Dictionary = {}) -> void:
 			mesh_node.name = "InteractiveBlock_%d_%d_%d" % [cell.x, cell.y, cell.z]
 			mesh_node.mesh = block_mesh
 			var item_transform := _mesh_lib.get_item_mesh_transform(mesh_index)
+			var cell_basis: Basis = block_orientations.get(cell, Basis.IDENTITY)
 			mesh_node.transform = Transform3D(
-				item_transform.basis,
-				map_to_local(cell) + item_transform.origin
+				cell_basis * item_transform.basis,
+				map_to_local(cell) + cell_basis * item_transform.origin
 			)
 			add_child(mesh_node)
 
@@ -989,8 +1002,8 @@ func sync_cell_behavior(cell: Vector3i, saved_state: Dictionary = {}) -> void:
 		self,
 		self,
 		cell,
-		map_to_local(cell),
-		Basis.IDENTITY,
+		map_to_local(cell) + block_orientations.get(cell, Basis.IDENTITY) * _mesh_lib.get_item_mesh_transform(mesh_index).origin,
+		block_orientations.get(cell, Basis.IDENTITY) * _mesh_lib.get_item_mesh_transform(mesh_index).basis,
 		mesh_node,
 		col_node,
 		{"groups": engine_groups.get(cell, 0)},
