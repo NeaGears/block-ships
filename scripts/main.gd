@@ -125,13 +125,15 @@ func _launch_ship() -> void:
 		print("Сборка возможна только при наведении на блок кокпита!")
 		return
 
-	ship_assembler.assemble(
+	var ship := ship_assembler.assemble(
 		source,
 		target_cell,
 		ship_scene,
 		get_parent(),
 		grid_map
 	)
+	if ship != null:
+		_enter_ship(ship)
 
 func _attach_ghost_wireframe(parent_ghost: MeshInstance3D, cell_size: Vector3) -> void:
 	if parent_ghost.has_node("WireframeBox"):
@@ -862,13 +864,3 @@ func _place_block() -> void:
 
 	inventory_ui.consume_item(current_block_id, 1)
 
-	# Кокпит на воксельном астероиде сразу превращает весь астероид в корабль.
-	# Для обычного GridMap сохраняем прежний сценарий запуска через взаимодействие.
-	if target is VoxelAsteroid and current_block_id == &"base:cockpit":
-		ship_assembler.assemble(
-			target,
-			new_grid_pos,
-			ship_scene,
-			get_parent(),
-			grid_map
-		)
