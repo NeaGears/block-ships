@@ -483,11 +483,12 @@ func set_cell_item_id(cell: Vector3i, item_id: StringName, orientation_basis: Ba
 				engine_groups.erase(cell)
 
 			sync_cell_behavior(cell)
-		_update_affected_chunks(cell, c_coord)
-		elif old_id == item_id and behavior_registry.has_behavior(cell):
+		elif behavior_registry.has_behavior(cell):
 			behavior_registry.remove(cell, true)
 			_remove_behavior_nodes(cell)
 			sync_cell_behavior(cell)
+
+		_update_affected_chunks(cell, c_coord)
 
 
 func _update_affected_chunks(cell: Vector3i, c_coord: Vector3i) -> void:
