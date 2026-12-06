@@ -92,47 +92,24 @@ var _pending_launch_cell: Vector3i
 var _player_process_mode_before_launch_warning: int = Node.PROCESS_MODE_INHERIT
 var _mouse_mode_before_launch_warning: int = Input.MOUSE_MODE_CAPTURED
 
-func _launch_ship() -> void:
-	build_ray.force_raycast_update()
-	if not build_ray.is_colliding():
-		print("Наведите прицел на блок кокпита!")
-		return
+## Вызывается CockpitInstance после успешного взаимодействия с кокпитом.
+## Источник и координата уже известны поведению блока — повторный RayCast не нужен.
+func _launch_ship_from_cockpit(source: Node3D, cockpit_cell: Vector3i) -> bool:
+	if not is_instance_valid(source):
+		return false
 
-	var source := build_ray.get_collider() as Node3D
 	if not (source is GridMap) and not (source is VoxelAsteroid):
-		print("Наведите прицел на блок кокпита!")
-		return
-
-	var hit_pos: Vector3 = build_ray.get_collision_point()
-	var hit_normal: Vector3 = build_ray.get_collision_normal()
-	var local_pos := source.to_local(hit_pos - hit_normal * 0.1)
-	var target_cell: Vector3i
-	var item_id: StringName
-
-	if source is GridMap:
-		var target_grid := source as GridMap
-		target_cell = target_grid.local_to_map(local_pos)
-		var mesh_idx := target_grid.get_cell_item(target_cell)
-		if mesh_idx == GridMap.INVALID_CELL_ITEM:
-			return
-		item_id = Items_db.items_registry.get_item_id_for_mesh_index(mesh_idx)
-	else:
-		var asteroid := source as VoxelAsteroid
-		target_cell = asteroid.local_to_map(local_pos)
-		item_id = asteroid.get_cell_item_id(target_cell)
-
-	if item_id != &"base:cockpit":
-		print("Сборка возможна только при наведении на блок кокпита!")
-		return
+		return false
 
 	var block_count := _get_structure_block_count(source)
 	if block_count >= LARGE_SHIP_WARNING_BLOCK_COUNT:
 		_pending_launch_source = source
-		_pending_launch_cell = target_cell
+		_pending_launch_cell = cockpit_cell
 		_show_large_ship_warning(block_count)
-		return
+		return true
 
-	_assemble_ship_from_source(source, target_cell)
+	_assemble_ship_from_source(source, cockpit_cell)
+	return true
 
 
 func _get_structure_block_count(source: Node3D) -> int:
